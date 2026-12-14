@@ -146,16 +146,18 @@ func (m model) sheetView() string {
 	inner := w - 4
 	var rows []string
 	for i := start; i < min(start+h-2, len(a)); i++ {
-		row := u.pair(a[i].label, u.accent(a[i].key), inner)
 		if i == m.index {
-			row = u.selectRow(u.pair("› "+a[i].label, a[i].key, inner), inner)
+			rows = append(rows, u.selectRow(u.pair("▸ "+a[i].label, a[i].key, inner), inner))
+		} else {
+			rows = append(rows, u.pair("  "+u.text(a[i].label), u.tag(a[i].key, u.p.Accent), inner))
 		}
-		rows = append(rows, row)
 	}
 	lines := u.card("Actions", fmt.Sprintf("%d / %d", m.index+1, len(a)), rows, h, w, true)
-	lines = append(lines, u.muted(fit("↑↓ Move · Enter Run · Esc Close", w)))
+	footer := u.keys(w, [2]string{"↑↓", "Move"}, [2]string{"Enter", "Run"}, [2]string{"Esc", "Close"})
+	lines = append(lines, fit(footer, w))
+	pad := strings.Repeat(" ", left)
 	for i := range lines {
-		lines[i] = strings.Repeat(" ", left) + lines[i]
+		lines[i] = pad + lines[i]
 	}
 	return strings.Join(lines, "\n")
 }

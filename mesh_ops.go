@@ -237,48 +237,91 @@ func (m model) opsCard(h, w int) []string {
 		return m.dailyCard(h, w)
 	}
 	u := m.ui()
+	inner := w - 4
 	var rows []string
 	if m.problem != "" {
-		rows = append(rows, u.danger(m.problem))
+		rows = append(rows, u.danger("✗ "+m.problem))
 	}
 	switch m.ops {
 	case "Health":
 		v := m.health
 		if v.At.IsZero() {
-			rows = append(rows, "Reading local state…")
+			rows = append(rows, u.muted("↻ Reading local mesh state…"))
 			break
 		}
-		rows = append(rows, u.accent(v.Name+"  "+v.CIDR), fmt.Sprintf("Interfaces UP %d/%d · Peers %d", v.Up, v.Local, v.Remote), m.rate, fmt.Sprintf("RX %d B · TX %d B", v.RX, v.TX), u.divider(w-4), fmt.Sprintf("%d members · %d devices", v.Members, v.Devices), fmt.Sprintf("%d disabled · %d unpaired", v.Disabled, v.Unpaired))
+		ifStatus := u.muted(fmt.Sprintf("%d / %d", v.Up, v.Local))
+		if v.Up > 0 {
+			ifStatus = u.success(fmt.Sprintf("● %d / %d UP", v.Up, v.Local))
+		}
+		rows = append(rows,
+			u.pair(u.accent(v.Name), u.info(v.CIDR), inner),
+			u.divider(inner),
+			u.kv("Interfaces", ifStatus+u.muted(fmt.Sprintf(" · %d peers", v.Remote)), inner),
+		)
+		if strings.TrimSpace(m.rate) != "" {
+			rows = append(rows, u.kv("Live rate", u.info(m.rate), inner))
+		}
+		rows = append(rows,
+			u.kv("Traffic", u.info("↓ "+usageSize(int64(v.RX)))+"  "+u.secondary("↑ "+usageSize(int64(v.TX))), inner),
+			u.divider(inner),
+			u.kv("Topology", u.bold(fmt.Sprintf("%d members", v.Members))+u.muted(" · ")+u.bold(fmt.Sprintf("%d devices", v.Devices)), inner),
+		)
+		dis := u.muted(fmt.Sprintf("%d disabled", v.Disabled))
+		if v.Disabled > 0 {
+			dis = u.warning(fmt.Sprintf("%d disabled", v.Disabled))
+		}
+		unp := u.muted(fmt.Sprintf("%d unpaired", v.Unpaired))
+		if v.Unpaired > 0 {
+			unp = u.warning(fmt.Sprintf("%d unpaired", v.Unpaired))
+		}
+		rows = append(rows, u.kv("Flags", dis+u.muted(" · ")+unp, inner))
 		if m.stats != nil && m.wireJob != nil && m.wireNetwork == m.nets[m.pick].ID {
-			rows = append(rows, m.stats.summary(""))
+			rows = append(rows, u.kv("Handshake", u.success(m.stats.summary("")), inner))
 		}
 		for _, issue := range v.Issues {
-			rows = append(rows, u.danger(issue))
+			rows = append(rows, u.danger("▲ "+issue))
 		}
-		rows = append(rows, u.muted("Updated "+v.At.Format("15:04:05")))
+		rows = append(rows, "", u.muted("Updated "+v.At.Format("15:04:05")))
 	case "Relay":
-		rows = append(rows, u.accent("Relay host"), m.relayStatus)
+		st := u.tag("○ STOPPED", u.p.Muted)
+		if m.server != nil {
+			st = u.tag("● RUNNING", u.p.Success)
+		}
+		rows = append(rows,
+			u.pair(u.accent("Relay host"), st, inner),
+			u.divider(inner),
+		)
+		if strings.TrimSpace(m.relayStatus) != "" {
+			rows = append(rows, u.text(m.relayStatus))
+		}
 		if m.server == nil {
-			rows = append(rows, "Enter  Start on local IPv4:port", "Example: 192.168.1.5:44220")
+			rows = append(rows,
+				"",
+				u.pair(u.keycap("Enter", "Start relay"), u.muted("Bind local IPv4:port"), inner),
+				u.kv("Example", u.info("192.168.1.5:44220"), inner),
+			)
 		} else {
-			rows = append(rows, "D Stop · Q Quit stops relay")
+			rows = append(rows, "", u.keys(inner, [2]string{"D", "Stop relay"}, [2]string{"Q", "Quit"}))
 			if m.tickets[1] != "" {
-				rows = append(rows, "1 / 2   Show or hide private ticket")
-
+				rows = append(rows, u.pair(u.keycap("1 / 2", "Private ticket"), u.muted("Show or hide"), inner))
 			}
 		}
 	case "Via":
-		rows = append(rows, "Remote  "+m.wireName, "Select local device · UDP 51828")
+		rows = append(rows,
+			u.pair(u.accent("Via relay"), u.tag("UDP 51828", u.p.Info), inner),
+			u.kv("Remote peer", u.bold(m.wireName), inner),
+			u.divider(inner),
+		)
 		if len(m.clients) == 0 {
-			rows = append(rows, "No enabled local identity")
+			rows = append(rows, u.muted("No enabled local identity available"))
 		}
-		for i := max(0, m.client-max(1, h-7)); i < len(m.clients); i++ {
+		for i := max(0, m.client-max(1, h-8)); i < len(m.clients); i++ {
 			v := m.clients[i]
-			line := u.pair(v.Name, v.IP, w-4)
 			if i == m.client {
-				line = u.selectRow(line, w-4)
+				rows = append(rows, u.selectRow(u.pair("▸ "+v.Name, v.IP, inner), inner))
+			} else {
+				rows = append(rows, u.pair("  "+u.text(v.Name), u.info(v.IP), inner))
 			}
-			rows = append(rows, line)
 		}
 	}
 	return u.card(m.ops, "Mesh", rows, h, w, true)

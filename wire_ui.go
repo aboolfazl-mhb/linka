@@ -222,38 +222,69 @@ func (m *model) wireKey(v tea.KeyMsg) tea.Cmd {
 }
 func (m model) wireCard(h, w int) []string {
 	u := m.ui()
+	inner := w - 4
 	status := "Unconfigured"
+	badge := u.tag("○ UNCONFIGURED", u.p.Muted)
 	if m.wireLocal {
 		status = "Local"
+		badge = u.tag("● LOCAL", u.p.Success)
 	} else if m.wirePub != "" {
 		status = "Remote"
+		badge = u.tag("◆ REMOTE", u.p.Info)
 	}
-	rows := []string{u.accent(m.wireName + "   " + m.wireIP), m.wireID}
+	rows := []string{
+		u.pair(u.accent(m.wireName)+"  "+u.info(m.wireIP), badge, inner),
+		u.kv("Device ID", u.muted(m.wireID), inner),
+		u.divider(inner),
+	}
 	if m.wireError != "" {
-		rows = append(rows, u.danger(m.wireError))
+		rows = append(rows, u.danger("✗ "+m.wireError))
 	}
 	if m.stats != nil && m.wireJob != nil {
 		if m.wireRunning == m.wireID {
-			rows = append(rows, m.stats.summary(""))
+			rows = append(rows, u.kv("Handshake", u.success(m.stats.summary("")), inner))
 		} else if !m.wireLocal && m.wirePub != "" {
-			rows = append(rows, m.stats.summary(m.wirePub))
+			rows = append(rows, u.kv("Handshake", u.info(m.stats.summary(m.wirePub)), inner))
 		}
 	}
 	if m.wirePub == "" {
-		rows = append(rows, "G  Generate local identity", "P  Register remote public key", "I  Invite using active host")
+		rows = append(rows,
+			"",
+			u.pair(u.keycap("G", "Generate key"), u.muted("Create local WireGuard identity"), inner),
+			u.pair(u.keycap("P", "Add peer"), u.muted("Register remote public key"), inner),
+			u.pair(u.keycap("I", "Invite"), u.muted("Pair using active host"), inner),
+		)
 	} else {
 		if m.wireLocal {
-			rows = append(rows, mesh.LinkStats(m.wireID), "Enter  Start (default UDP 51828)", "D  Stop this panel's tunnel", "Closing Linka stops this session.")
+			linkSt := mesh.LinkStats(m.wireID)
+			linkStyled := u.subtle(linkSt)
+			if strings.HasPrefix(linkSt, "Interface UP") {
+				linkStyled = u.success("● " + linkSt)
+			}
+			rows = append(rows,
+				u.kv("Link", linkStyled, inner),
+				"",
+				u.keys(inner, [2]string{"Enter", "Start (UDP 51828)"}, [2]string{"D", "Stop tunnel"}),
+				u.muted("Closing Linka stops this active session."),
+			)
 		} else {
 			if m.viaID == m.wireID && m.wireJob != nil {
-				rows = append(rows, "Relay · "+mesh.LinkStats(m.wireRunning))
+				rows = append(rows, u.kv("Relay", u.info(mesh.LinkStats(m.wireRunning)), inner))
 			}
-			rows = append(rows, "Endpoint  "+m.wireEndpoint, "P  Replace peer   F  Forget", "V  Via relay   D  Stop")
+			ep := m.wireEndpoint
+			if ep == "" || ep == "-" {
+				ep = "—"
+			}
+			rows = append(rows,
+				u.kv("Endpoint", u.text(ep), inner),
+				"",
+				u.keys(inner, [2]string{"V", "Via relay"}, [2]string{"P", "Replace peer"}, [2]string{"F", "Forget"}, [2]string{"D", "Stop"}),
+			)
 		}
-		rows = append(rows, u.muted("Public key"))
+		rows = append(rows, u.divider(inner), u.muted("Public key"))
 		for key := m.wirePub; len(key) > 0; {
-			n := min(len(key), max(1, w-4))
-			rows = append(rows, key[:n])
+			n := min(len(key), max(1, inner))
+			rows = append(rows, u.subtle(key[:n]))
 			key = key[n:]
 		}
 	}

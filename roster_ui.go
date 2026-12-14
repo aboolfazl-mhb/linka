@@ -192,22 +192,35 @@ func (m *model) rosterKey(v tea.KeyMsg) bool {
 }
 func (m model) rosterCard(h, w int) []string {
 	u := m.ui()
+	inner := w - 4
 	title := "Members"
-	path := m.label
-	hint := "Enter Devices · L Access · Esc Back"
+	path := u.accent(m.label)
 	if m.member != "" {
 		title = "Devices"
-		path += " / " + m.owner
-		hint = "Enter Toggle · Esc Back"
+		path = u.muted(m.label+" › ") + u.accent(m.owner)
 	}
-	rows := []string{u.accent(path)}
+	colHead := u.muted("IP / Status")
+	rows := []string{u.pair(path, colHead, inner)}
 	if m.warning != "" {
-		rows = append(rows, u.danger(m.warning))
+		rows = append(rows, u.danger("✗ "+m.warning))
 	}
 	if m.mode == "Roster access" {
-		rows = append(rows, m.target.Name, "Inbound services on this host", "all / none / icmp,tcp:443,udp:53", "Backspace to edit · Enter Save")
+		rows = append(rows,
+			u.divider(inner),
+			u.kv("Member", u.bold(m.target.Name), inner),
+			u.kv("Scope", u.subtle("Inbound services on this host"), inner),
+			"",
+			u.kv("Values", u.info("all / none / icmp,tcp:443,udp:53"), inner),
+			"",
+			u.keys(inner, [2]string{"Enter", "Save"}, [2]string{"Esc", "Cancel"}),
+		)
 	} else if m.mode == "Roster delete" {
-		rows = append(rows, u.danger("Type name to delete"), m.target.Name, m.target.ID)
+		rows = append(rows,
+			u.divider(inner),
+			u.danger("▲ Type exact name to delete"),
+			u.kv("Name", u.bold(m.target.Name), inner),
+			u.kv("ID", u.muted(m.target.ID), inner),
+		)
 	} else {
 		limit := max(1, h-9)
 		start := max(0, m.cursor-limit+1)
@@ -215,34 +228,55 @@ func (m model) rosterCard(h, w int) []string {
 			v := m.entries[i]
 			st := u.muted("○ OFF")
 			if v.Enabled && !v.ParentEnabled {
-				st = u.danger("ON · member OFF")
+				st = u.warning("▲ member OFF")
 			}
 			if v.Status() == "enabled" {
 				st = u.success("● ON")
 			}
-			row := u.pair("  "+v.Name, v.IP+"  "+st, w-4)
-			if i == m.cursor {
-				row = u.selectRow(u.pair("› "+v.Name, v.IP+"  "+ansi.Strip(st), w-4), w-4)
+			ipStr := ""
+			if v.IP != "" {
+				ipStr = u.info(v.IP) + "  "
 			}
-			rows = append(rows, row)
+			if i == m.cursor {
+				rawRight := ansi.Strip(st)
+				if v.IP != "" {
+					rawRight = v.IP + "  " + rawRight
+				}
+				rows = append(rows, u.selectRow(u.pair("▸ "+v.Name, rawRight, inner), inner))
+			} else {
+				rows = append(rows, u.pair("  "+u.text(v.Name), ipStr+st, inner))
+			}
 		}
 		if len(m.entries) == 0 {
 			if m.member == "" {
-				rows = append(rows, "", u.accent("No members yet"), "A   Add the first member", "L   Set their access policy")
+				rows = append(rows,
+					"",
+					u.accent("No members yet"),
+					u.muted("Add people or nodes to this network."),
+					"",
+					u.pair(u.keycap("A", "Add member"), u.muted("Create first member"), inner),
+					u.pair(u.keycap("L", "Access policy"), u.muted("Control inbound ports"), inner),
+				)
 			} else {
-				rows = append(rows, "", u.accent("No devices yet"), "A   Register a device", "T   Configure WireGuard")
+				rows = append(rows,
+					"",
+					u.accent("No devices yet"),
+					u.muted("Register a device to assign an IP & key."),
+					"",
+					u.pair(u.keycap("A", "Add device"), u.muted("Allocate mesh IP"), inner),
+					u.pair(u.keycap("T", "WireGuard"), u.muted("Configure tunnel"), inner),
+				)
 			}
 		} else {
-			rows = append(rows, u.divider(w-4), m.entries[m.cursor].ID)
-		}
-		if len(m.entries) > 0 {
-			rows = append(rows, hint)
-			if m.member != "" {
-				rows = append(rows, u.keys(w-4, [2]string{"T", "WireGuard"}, [2]string{"S", "Toggle"}))
+			rows = append(rows, u.divider(inner), u.kv("Selected ID", u.muted(m.entries[m.cursor].ID), inner))
+			if m.member == "" {
+				rows = append(rows, u.keys(inner, [2]string{"Enter", "Devices"}, [2]string{"L", "Access"}, [2]string{"S", "Toggle"}, [2]string{"Esc", "Back"}))
+			} else {
+				rows = append(rows, u.keys(inner, [2]string{"T", "WireGuard"}, [2]string{"S", "Toggle"}, [2]string{"E", "Rename"}, [2]string{"Esc", "Back"}))
 			}
 		}
 	}
-	return u.card(title, fmt.Sprint(len(m.entries)), rows, h, w, true)
+	return u.card(title, fmt.Sprintf("%d", len(m.entries)), rows, h, w, true)
 }
 
 func (m *model) meshClick(x, y, w int) bool {

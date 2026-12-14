@@ -177,71 +177,107 @@ func (m model) meshCard(h, w int) []string {
 	inner := w - 4
 	var rows []string
 	if m.mode == "Invitation" || m.mode == "Joining" {
-		rows = []string{u.accent("Join a private network"), u.divider(inner), "Paste a trusted invitation.", "The link stays hidden.", "", u.muted("Requires a unique subnet.")}
+		rows = []string{
+			u.accent("Join a private network"),
+			u.divider(inner),
+			u.text("Paste a trusted ") + u.info("linka://") + u.text(" invitation."),
+			u.muted("The invitation link stays hidden while typing."),
+			"",
+			u.kv("Requirement", u.subtle("Unique private IPv4 subnet"), inner),
+		}
 		if m.mode == "Joining" {
-			rows = append(rows, u.info("Connecting…"))
+			rows = append(rows, "", u.pill("↻ CONNECTING…", u.p.Info))
 		}
 	} else if m.meshError != "" && m.mode == "" {
-		rows = []string{u.danger(m.meshError)}
+		rows = []string{u.danger("✗ " + m.meshError)}
 	} else if m.mode == "Mesh delete" {
-		rows = []string{u.danger("Delete local network?"), m.draft.Name, m.draft.ID, m.draft.CIDR, "", "Type its name to confirm."}
+		rows = []string{
+			u.danger("▲ Delete local network?"),
+			u.divider(inner),
+			u.kv("Name", u.bold(m.draft.Name), inner),
+			u.kv("ID", u.muted(m.draft.ID), inner),
+			u.kv("Subnet", u.info(m.draft.CIDR), inner),
+			"",
+			u.warning("Type the exact network name below to confirm."),
+		}
 	} else if strings.HasPrefix(m.mode, "Mesh ") {
 		rows = []string{u.accent("Network details"), u.divider(inner)}
 		for i, key := range []string{"Mesh name", "Mesh CIDR", "Mesh description"} {
 			value := []string{m.draft.Name, m.draft.CIDR, m.draft.Description}[i]
 			label := []string{"Name", "Subnet", "Note"}[i]
 			if key == m.mode {
-				rows = append(rows, u.selectRow(u.pair("› "+label, m.input, inner), inner))
+				rows = append(rows, u.selectRow(u.pair("▸ "+label, m.input+"▏", inner), inner))
 			} else {
-				rows = append(rows, u.kv(label, value, inner))
+				val := u.text(value)
+				if value == "" {
+					val = u.muted("—")
+				}
+				rows = append(rows, u.kv(label, val, inner))
 			}
 		}
-		rows = append(rows, "", u.muted("Private IPv4 · 10.77.0.0/24"), "Note is optional")
+		rows = append(rows, "", u.kv("Example", u.info("10.77.0.0/24"), inner), u.muted("Description is optional"))
 	} else if len(m.nets) == 0 {
-		rows = []string{"", u.accent("Create a private network"), "A   New network", "", "Choose a name and a private", "IPv4 range, e.g. 10.77.0.0/24.", "", "Shift+J  Join by invitation", "Y  Host a relay"}
+		rows = []string{
+			"",
+			u.accent("Private WireGuard Mesh"),
+			u.muted("Create an encrypted peer-to-peer overlay network."),
+			"",
+			u.pair(u.keycap("A", "New network"), u.muted("e.g. 10.77.0.0/24"), inner),
+			u.pair(u.keycap("Shift+J", "Join"), u.muted("Paste invitation link"), inner),
+			u.pair(u.keycap("Y", "Host relay"), u.muted("Connect NAT peers"), inner),
+		}
 	} else {
 		n := m.nets[m.pick]
 		limit := max(1, h-9)
 		start := max(0, m.pick-limit+1)
 		for j := start; j < min(len(m.nets), start+limit); j++ {
 			v := m.nets[j]
-			row := u.pair("  "+v.Name, u.subtle(v.CIDR), inner)
 			if j == m.pick {
-				row = u.selectRow(u.pair("› "+v.Name, v.CIDR, inner), inner)
+				rows = append(rows, u.selectRow(u.pair("▸ "+v.Name, v.CIDR, inner), inner))
+			} else {
+				rows = append(rows, u.pair(u.muted("○ ")+u.text(v.Name), u.info(v.CIDR), inner))
 			}
-			rows = append(rows, row)
 		}
 		c := m.counts[n.ID]
 		rows = append(rows, u.divider(inner), u.pair(u.accent(n.Name), u.muted(n.ID), inner))
-		if h >= 17 {
+		if h >= 17 && strings.TrimSpace(n.Description) != "" {
 			rows = append(rows, u.subtle(n.Description))
 		}
 		if inner >= 40 && len(rows)+5 <= h-2 {
 			width := (inner - 2) / 3
-			card := func(title string, count, width int) []string {
-				return u.card(title, "", []string{u.bold(fmt.Sprint(count))}, 3, width, false)
+			kpi := func(title, val string, width int) []string {
+				return u.card(title, "", []string{val}, 3, width, false)
 			}
-			rows = append(rows, hjoin(hjoin(card("Members", c[0], width), card("Devices", c[1], width)), card("Keys", c[2], inner-2-width*2))...)
+			k1 := kpi("Members", u.accent(fmt.Sprint(c[0])), width)
+			k2 := kpi("Devices", u.info(fmt.Sprint(c[1])), width)
+			k3 := kpi("Keys", u.success(fmt.Sprint(c[2])), inner-2-width*2)
+			rows = append(rows, hjoin(hjoin(k1, k2), k3)...)
 		} else {
-			rows = append(rows, u.pair("Members", u.bold(fmt.Sprint(c[0])), inner), u.pair("Devices", u.bold(fmt.Sprint(c[1])), inner), u.pair("Keys", u.info(fmt.Sprint(c[2])), inner))
+			rows = append(rows,
+				u.kv("Members", u.accent(fmt.Sprint(c[0])), inner),
+				u.kv("Devices", u.info(fmt.Sprint(c[1])), inner),
+				u.kv("Keys", u.success(fmt.Sprint(c[2])), inner),
+			)
 		}
 
 		if len(rows)+3 <= h-2 {
-			next := "H  Check network health"
+			next := "H · Check network health"
 			if c[0] == 0 {
-				next = "Enter → A   Add first member"
+				next = "Enter → A · Add first member"
 			} else if c[1] == 0 {
-				next = "Open member → A   Add device"
+				next = "Open member → A · Add device"
 			} else if c[2] == 0 {
-				next = "Open device → T   Set up keys"
+				next = "Open device → T · Set up keys"
 			}
-			rows = append(rows, "", u.accent(next), u.divider(inner))
+			rows = append(rows, "", u.tag("NEXT", u.p.Secondary)+" "+u.text(next), u.divider(inner))
 		}
 		if len(rows)+4 <= h-2 {
-			rows = append(rows, u.pair(u.keycap("H", "Health"), u.muted("Status & traffic"), inner), u.pair(u.keycap("Shift+J", "Join"), u.muted("Use an invitation"), inner), u.pair(u.keycap("Y", "Host relay"), u.muted("Connect two peers"), inner))
-
+			rows = append(rows,
+				u.pair(u.keycap("H", "Health"), u.muted("Status & live traffic"), inner),
+				u.pair(u.keycap("Shift+J", "Join"), u.muted("Enroll via invitation"), inner),
+				u.pair(u.keycap("Y", "Host relay"), u.muted("Bridge two peers"), inner),
+			)
 		}
-
 	}
 	return u.card("Networks", fmt.Sprintf("%d / %d", min(m.pick+1, len(m.nets)), len(m.nets)), rows, h, w, true)
 }

@@ -219,14 +219,22 @@ func (m model) usageCard(h, w int) []string {
 		return m.analysisCard(h, w)
 	}
 	if a.From == "" {
-		rows = []string{"Loading…"}
+		rows = []string{u.muted("↻ Loading usage report…")}
 	} else {
-		rows = []string{u.accent(a.From + " → " + a.To), u.pair("Total", u.bold(usageSize(a.RX+a.TX)), inner), u.pair("RX "+usageSize(a.RX), "TX "+usageSize(a.TX), inner)}
-		vals := []float64{}
-		for _, v := range a.Days {
-			vals = append(vals, float64(v.RX+v.TX))
+		rows = []string{
+			u.pair(u.accent(a.From+" → "+a.To), u.bold(usageSize(a.RX+a.TX)), inner),
+			u.pair(u.info("↓ RX "+usageSize(a.RX)), u.secondary("↑ TX "+usageSize(a.TX)), inner),
 		}
-		rows = append(rows, u.sparkline(vals, inner, u.p.Accent))
+		vals := make([]float64, 0, len(a.Days))
+		var peakDay int64 = 1
+		for _, v := range a.Days {
+			tot := v.RX + v.TX
+			vals = append(vals, float64(tot))
+			if tot > peakDay {
+				peakDay = tot
+			}
+		}
+		rows = append(rows, u.sparkline(vals, max(6, inner-15), u.p.Accent))
 		if b.Cap > 0 {
 			ratio := float64(b.Used) / float64(b.Cap)
 			color := u.p.Success
@@ -236,22 +244,40 @@ func (m model) usageCard(h, w int) []string {
 			if ratio >= 1 {
 				color = u.p.Danger
 			}
-			rows = append(rows, u.pair(b.Month+" cap", usageSize(b.Cap), inner), u.pair(u.bar(ratio, inner-10, color), fmt.Sprintf("%.1f%%", 100*ratio), inner))
+			pct := fmt.Sprintf(" %5.1f%%", 100*ratio)
+			rows = append(rows,
+				u.kv(b.Month+" budget", u.bold(usageSize(b.Used))+u.muted(" / "+usageSize(b.Cap)), inner),
+				u.bar(ratio, max(6, inner-len(pct)), color)+u.muted(pct),
+			)
 		} else {
-			rows = append(rows, u.muted("L  Monthly budget off"))
+			rows = append(rows, u.kv("Monthly budget", u.muted("Off · press L to set"), inner))
 		}
+		rows = append(rows, u.divider(inner))
 		if m.mode == "Monthly cap" {
-			rows = append(rows, "Example: 500MiB or 5GiB", "off = disable alerts", "Alerts at 80% and 100%")
+			rows = append(rows,
+				u.kv("Examples", u.info("500MiB  ·  5GiB"), inner),
+				u.kv("Disable", u.subtle("off"), inner),
+				u.muted("Alerts trigger at 80% and 100% usage"),
+			)
 		} else {
 			limit := max(1, h-3-len(rows))
 			start := max(0, m.dayIndex-limit+1)
+			barW := 0
+			if inner >= 40 {
+				barW = min(14, inner-26)
+			}
 			for i := start; i < min(start+limit, len(a.Days)); i++ {
 				v := a.Days[i]
-				row := u.pair(v.Day, usageSize(v.RX+v.TX), inner)
+				tot := v.RX + v.TX
+				sizeStr := usageSize(tot)
 				if i == m.dayIndex {
-					row = u.selectRow(row, inner)
+					rows = append(rows, u.selectRow(u.pair("▸ "+v.Day, sizeStr, inner), inner))
+				} else if barW > 0 {
+					ratio := float64(tot) / float64(peakDay)
+					rows = append(rows, u.pair("  "+u.muted(v.Day)+"  "+u.bar(ratio, barW, u.p.Info), u.text(sizeStr), inner))
+				} else {
+					rows = append(rows, u.pair("  "+u.muted(v.Day), u.text(sizeStr), inner))
 				}
-				rows = append(rows, row)
 			}
 		}
 	}

@@ -66,25 +66,37 @@ func (m *model) dailyKey(k string) tea.Cmd {
 func (m model) dailyCard(h, w int) []string {
 	u := m.ui()
 	r := m.report
-	rows := []string{u.pair(u.accent(r.Day), u.muted("Tehran"), w-4)}
+	inner := w - 4
+	rows := []string{u.pair(u.accent(r.Day), u.muted("Tehran"), inner)}
 	if m.problem != "" {
-		rows = append(rows, u.danger(m.problem))
+		rows = append(rows, u.danger("✗ "+m.problem))
 	} else if r.Day == "" {
-		rows = append(rows, "Loading…")
+		rows = append(rows, u.muted("↻ Loading daily history…"))
 	} else {
-		rows = append(rows, u.pair(fmt.Sprintf("%d starts", r.Starts), fmt.Sprintf("%d events", len(r.Events)), w-4), u.pair(u.info(fmt.Sprintf("RX %d B", r.RX)), u.success(fmt.Sprintf("TX %d B", r.TX)), w-4), u.divider(w-4))
+		rows = append(rows,
+			u.pair(u.bold(fmt.Sprintf("%d starts", r.Starts)), u.muted(fmt.Sprintf("%d events", len(r.Events))), inner),
+			u.pair(u.info("↓ RX "+usageSize(r.RX)), u.secondary("↑ TX "+usageSize(r.TX)), inner),
+			u.divider(inner),
+		)
 		if len(r.Events) == 0 {
-			rows = append(rows, "No activity recorded")
+			rows = append(rows, u.muted("No activity recorded for this day"))
 		} else {
 			limit := max(1, h-7)
 			start := max(0, m.row-limit+1)
 			for i := start; i < min(start+limit, len(r.Events)); i++ {
 				ev := r.Events[i]
-				line := ev.At.Format("15:04:05") + "  " + ev.Kind + " · " + ev.Device
+				ts := ev.At.Format("15:04:05")
 				if i == m.row {
-					line = u.selectRow(line, w-4)
+					rows = append(rows, u.selectRow("▸ "+ts+"  "+ev.Kind+" · "+ev.Device, inner))
+				} else {
+					kindStyled := u.info(ev.Kind)
+					if ev.Kind == "stop" || ev.Kind == "error" || ev.Kind == "alert" {
+						kindStyled = u.warning(ev.Kind)
+					} else if ev.Kind == "start" {
+						kindStyled = u.success(ev.Kind)
+					}
+					rows = append(rows, "  "+u.muted(ts)+"  "+kindStyled+u.muted(" · ")+u.text(ev.Device))
 				}
-				rows = append(rows, line)
 			}
 		}
 	}
