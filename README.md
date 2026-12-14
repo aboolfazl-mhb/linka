@@ -1,5 +1,17 @@
 # Linka 1.10.0
 
+<div dir="rtl">
+
+**لینکا** یک پنل ترمینالی برای اوبونتو است. با آن می‌توانید کانفیگ‌ها و اشتراک‌های sing-box را مدیریت کنید، کیفیت اتصال سرورها را بسنجید و با WireGuard بین دستگاه‌ها شبکهٔ خصوصی بسازید.
+
+برای شروع، دستور `linka` را اجرا کنید. در هر صفحه با `?` فهرست عملیات همان صفحه را می‌بینید.
+
+**[راهنمای فارسی نصب و استفاده](README.fa.md)** · [شبکهٔ خصوصی و گزارش مصرف](README.fa.md#mesh) · [رفع مشکلات رایج](README.fa.md#help)
+
+</div>
+
+## English
+
 Terminal dashboard and CLI for sing-box and WireGuard Mesh on Ubuntu.
 
 - [Mesh setup and usage reports](MESH.md)
