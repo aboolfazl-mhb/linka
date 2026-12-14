@@ -1,0 +1,15 @@
+[Unit]
+Description=Linka per-application TCP and UDP counters (uid 1000)
+After=user@1000.service
+PartOf=user@1000.service
+[Service]
+Type=simple
+Environment=HOME=/home/linkauser
+WorkingDirectory=/
+ExecStart=/bin/bash -o pipefail -c '/usr/bin/bpftrace -q -B line -f json /etc/linka/traffic.bt 1000 | /usr/bin/setpriv --reuid=1000 --regid=1000 --clear-groups --no-new-privs --bounding-set=-all /home/linkauser/.local/bin/linka ingest'
+Restart=on-failure
+RestartSec=10
+UMask=0077
+NoNewPrivileges=yes
+[Install]
+WantedBy=user@1000.service

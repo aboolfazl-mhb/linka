@@ -1,0 +1,20 @@
+#!/bin/bash
+set -eu
+/usr/local/lib/linka/sing-box run -c /etc/linka/tun.json &
+child=$!
+trap 'kill -TERM "$child" 2>/dev/null || true; wait "$child" || true; exit 0' TERM INT
+misses=0
+while kill -0 "$child" 2>/dev/null; do
+  sleep 3 &
+  wait $!
+  if /usr/bin/ss -H -ltn 'sport = :17890' | /usr/bin/grep -qF '127.0.0.1:17890'; then
+    misses=0
+  else
+    misses=$((misses+1))
+    if (( misses >= 4 )); then
+      kill -TERM "$child" 2>/dev/null || true
+      break
+    fi
+  fi
+done
+wait "$child"

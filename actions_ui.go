@@ -1,0 +1,275 @@
+package main
+
+import (
+	"fmt"
+	tea "github.com/charmbracelet/bubbletea"
+	l "github.com/charmbracelet/lipgloss"
+	"strings"
+)
+
+type actionSheet struct {
+	open       bool
+	index      int
+	toolCursor int
+	scroll     int
+}
+type shortcut struct{ key, label string }
+
+func (m model) actions() []shortcut {
+	var a []shortcut
+	add := func(pairs string) {
+		for _, part := range strings.Split(pairs, "|") {
+			key, label, _ := strings.Cut(part, " ")
+			a = append(a, shortcut{key, label})
+		}
+	}
+	if m.page == 7 {
+		switch {
+		case m.ops == "Usage":
+			add("A Compare|D Devices|W Week|M Month|L Budget|C CSV export|P Previous period|N Next period|T Today|R Refresh")
+		case m.ops == "History":
+			add("P Previous day|N Next day|T Today|R Refresh")
+		case m.ops == "Health":
+			add("R Refresh health")
+		case m.ops == "Via":
+			if len(m.clients) > 0 {
+				add("Enter Use selected device")
+			}
+		case m.ops == "Relay":
+			if m.server == nil {
+				add("Enter Start relay")
+			} else {
+				if m.tickets[1] != "" {
+					add("1 Show first ticket|2 Show second ticket")
+				}
+				add("D Stop relay")
+			}
+		case m.wireID != "":
+			if m.wireLocal {
+				if m.wireRunning == m.wireID {
+					add("D Stop tunnel")
+				} else if m.wireJob == nil {
+					add("Enter Start tunnel")
+				}
+			} else if m.wirePub == "" {
+				add("G Generate local key|P Add remote peer|I Invite device")
+			} else {
+				if m.viaID == m.wireID {
+					add("D Stop relay tunnel")
+				} else if m.wireJob == nil {
+					add("V Connect via relay")
+				}
+				add("P Edit remote peer|F Forget remote peer")
+			}
+			add("R Reload identity")
+		case m.group != "":
+			if m.member == "" {
+				if len(m.entries) > 0 {
+					add("Enter Open devices|L Access policy")
+				}
+				add("A Add member")
+			} else {
+				if len(m.entries) > 0 {
+					add("T WireGuard settings")
+				}
+				add("A Add device")
+			}
+			if len(m.entries) > 0 {
+				if m.entries[m.cursor].Enabled {
+					add("S Disable selected")
+				} else {
+					add("S Enable selected")
+				}
+				add("E Rename|X Delete")
+			}
+			add("R Refresh")
+		default:
+			if len(m.nets) > 0 {
+				add("Enter Open members|H Network health|U Usage reports|B History|N Notifications")
+			}
+			add("A Create network|Shift+J Join by invitation|Y Relay host")
+			if len(m.nets) > 0 {
+				add("E Edit network|X Delete network")
+			}
+			add("R Refresh|Ctrl+P Command palette")
+		}
+		add("Esc Back")
+		return a
+	}
+	switch m.page {
+	case 0:
+		add("Enter Servers|M Mesh networks|I IP details|Z Mask IP|U Refresh IP|S Smart mode|V System TUN|H Test connection|W Speed test|Y Traffic insights|N Notifications")
+	case 1:
+		if m.focus {
+			add("Enter Toggle connection|F Favorite|X Mark for comparison|C Compare marked|H Test selected")
+		} else {
+			add("Enter Focus server list")
+		}
+		add("/ Search servers|R Sort|* Favorites only|T Refresh latency")
+	case 2:
+		add("Enter Import profile")
+	case 3:
+		add("Y Traffic insights|W Speed test")
+	case 4:
+		add("N Notifications")
+	case 5:
+		add("Enter Next theme|G Logo|B Animations|M Mouse support|V System TUN")
+	case 6:
+		add("A Add subscription")
+		if len(m.feeds) > 0 {
+			add("Enter View servers|U Refresh subscription|I Update interval|E Edit URL|N Rename|X Delete")
+		}
+	}
+	add("Ctrl+P Command palette|Tab Next page|Esc Back")
+	return a
+}
+func actionKey(key string) tea.KeyMsg {
+	if t, ok := map[string]tea.KeyType{"Enter": tea.KeyEnter, "Tab": tea.KeyTab, "Esc": tea.KeyEsc, "Ctrl+P": tea.KeyCtrlP}[key]; ok {
+		return tea.KeyMsg{Type: t}
+	}
+	if key == "Shift+J" {
+		key = "J"
+	} else {
+		key = strings.ToLower(key)
+	}
+	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(key)}
+}
+func (m model) sheetBounds() (int, int, int, int) {
+	w := min(60, m.w-2)
+	h := min(m.h-3, len(m.actions())+2)
+	return w, h, max(1, (m.w-w)/2), max(0, m.index-h+3)
+}
+func (m model) sheetView() string {
+	u := m.ui()
+	a := m.actions()
+	w, h, left, start := m.sheetBounds()
+	inner := w - 4
+	var rows []string
+	for i := start; i < min(start+h-2, len(a)); i++ {
+		row := u.pair(a[i].label, u.accent(a[i].key), inner)
+		if i == m.index {
+			row = u.selectRow(u.pair("› "+a[i].label, a[i].key, inner), inner)
+		}
+		rows = append(rows, row)
+	}
+	lines := u.card("Actions", fmt.Sprintf("%d / %d", m.index+1, len(a)), rows, h, w, true)
+	lines = append(lines, u.muted(fit("↑↓ Move · Enter Run · Esc Close", w)))
+	for i := range lines {
+		lines[i] = strings.Repeat(" ", left) + lines[i]
+	}
+	return strings.Join(lines, "\n")
+}
+func (m *model) sheetKey(k string) (tea.Model, tea.Cmd) {
+	a := m.actions()
+	m.index = min(m.index, len(a)-1)
+	switch k {
+	case "q", "esc", "?", "f1":
+		m.open = false
+	case "down", "j":
+		m.index = (m.index + 1) % len(a)
+	case "up", "k":
+		m.index = (m.index + len(a) - 1) % len(a)
+	case "enter":
+		m.open = false
+		return m.Update(actionKey(a[m.index].key))
+	}
+	return m, nil
+}
+func (m *model) clickMenu(v tea.MouseMsg) (bool, tea.Cmd) {
+	if !m.Mouse || m.mode != "" || m.panel != "" || m.busy || m.reveal != 0 || m.w < 34 || m.h < 15 {
+		return false, nil
+	}
+	if m.open {
+		if v.Button == tea.MouseButtonWheelDown {
+			m.sheetKey("down")
+		} else if v.Button == tea.MouseButtonWheelUp {
+			m.sheetKey("up")
+		} else if v.Button == tea.MouseButtonLeft && v.Action == tea.MouseActionPress {
+			w, h, left, start := m.sheetBounds()
+			if v.Y < 1 || v.Y >= h-1 || v.X < left || v.X >= left+w {
+				m.open = false
+			} else if i := start + v.Y - 1; i < len(m.actions()) {
+				m.index = i
+				_, cmd := m.sheetKey("enter")
+				return true, cmd
+			}
+		}
+		return true, nil
+	}
+	if v.Button == tea.MouseButtonLeft && v.Action == tea.MouseActionPress {
+		w := min(124, m.w-2)
+		left := max(1, (m.w-w)/2)
+		var hints [][2]string
+		lines := strings.Split(m.render(&hints), "\n")
+		if v.Y == len(lines)-1 {
+			for _, hint := range hints {
+				span := l.Width(m.ui().keycap(hint[0], hint[1]))
+				if left+span > max(1, (m.w-w)/2)+w {
+					break
+				}
+				if v.X >= left && v.X < left+span {
+					key := hint[0]
+					if key == "↑↓" {
+						return true, nil
+					}
+					if key == "↵" {
+						key = "Enter"
+					}
+					_, cmd := m.Update(actionKey(key))
+					return true, cmd
+				}
+				left += span + 2
+			}
+			return true, nil
+		}
+		if m.page == 7 && m.group == "" && m.ops == "" && v.Y >= 0 && v.Y < len(lines)-2 {
+			for _, p := range [][2]string{{"H", "Health"}, {"Y", "Host relay"}, {"Shift+J", "Join"}} {
+				tag := m.ui().keycap(p[0], p[1])
+				idx := strings.Index(lines[v.Y], tag)
+				if idx < 0 {
+					continue
+				}
+				x := l.Width(lines[v.Y][:idx])
+				if v.X >= x && v.X < x+l.Width(tag) {
+					_, cmd := m.Update(actionKey(p[0]))
+					return true, cmd
+				}
+			}
+		}
+	}
+	return false, nil
+}
+func (m model) meshPath() string {
+	path := "Mesh"
+	if m.group != "" {
+		path += " › " + m.label
+		if m.member != "" {
+			path += " › " + m.owner
+		}
+	}
+	if m.wireID != "" {
+		path += " › " + m.wireName
+	}
+	if m.ops != "" {
+		path += " › " + m.ops
+	}
+	return path
+}
+func (m model) meshHints() [][2]string {
+	var out [][2]string
+	for _, a := range m.actions() {
+		label := strings.Fields(a.label)[0]
+		if a.key == "H" {
+			label = "Health"
+		}
+		if a.key == "Enter" && m.ops == "" && m.wireID == "" {
+			if m.group == "" {
+				label = "Members"
+			} else {
+				label = "Devices"
+			}
+		}
+		out = append(out, [2]string{a.key, label})
+	}
+	return out
+}

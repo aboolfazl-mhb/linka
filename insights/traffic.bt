@@ -1,0 +1,12 @@
+fexit:vmlinux:tcp_sendmsg,fexit:vmlinux:udp_sendmsg,fexit:vmlinux:udpv6_sendmsg
+/uid == $1 && retval > 0 && comm != "sing-box" /
+{
+ @tx[comm] = sum(retval);
+}
+fexit:vmlinux:tcp_recvmsg,fexit:vmlinux:udp_recvmsg,fexit:vmlinux:udpv6_recvmsg
+/uid == $1 && retval > 0 && comm != "sing-box" && (args.flags & 2) == 0/
+{
+ @rx[comm] = sum(retval);
+}
+interval:s:2 { print(@rx); print(@tx); printf("tick\n"); }
+END { clear(@rx); clear(@tx); }
