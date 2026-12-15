@@ -1,103 +1,516 @@
-# Linka 1.10.0
+![لینکا، مدیر شبکهٔ اوبونتو](docs/linka.svg)
 
-<div dir="rtl">
+<a name="top"></a>
 
-**لینکا** یک پنل ترمینالی برای اوبونتو است. با آن می‌توانید کانفیگ‌ها و اشتراک‌های sing-box را مدیریت کنید، کیفیت اتصال سرورها را بسنجید و با WireGuard بین دستگاه‌ها شبکهٔ خصوصی بسازید.
+<div align="center" dir="rtl">
 
-برای شروع، دستور `linka` را اجرا کنید. در هر صفحه با `?` فهرست عملیات همان صفحه را می‌بینید.
+# لینکا | راهنمای پنل و خط فرمان
 
-**[راهنمای فارسی نصب و استفاده](README.fa.md)** · [شبکهٔ خصوصی و گزارش مصرف](README.fa.md#mesh) · [رفع مشکلات رایج](README.fa.md#help)
+**نسخهٔ ۱٫۲۲٫۰**　·　اوبونتو　·　ترمینال محلی و SSH　·　[English](README.en.md)
+
+[نصب](#install)　·　[اولین اتصال](#connect)　·　[کلیدها](#keys)　·　[سرور دسترسی](#access)　·　[مرجع فرمان‌ها](#cli)　·　[رفع مشکل](#help)
 
 </div>
 
-## English
+<div dir="rtl">
 
-Terminal dashboard and CLI for sing-box and WireGuard Mesh on Ubuntu.
+با اجرای `linka` می‌توانید از داخل ترمینال به یک پروفایل وصل شوید، ترافیک یک برنامه را از مسیر دلخواه بفرستید یا برای کاربران بیرون از شرکت دسترسی محدود به شبکهٔ داخلی بسازید. نام صفحه‌ها در راهنما با نام انگلیسی آن‌ها در پنل یکسان است.
 
-- [Mesh setup and usage reports](MESH.md)
-- [Traffic Insights](INSIGHTS.md)
+| می‌خواهم… | از کجا شروع کنم؟ |
+|---:|---:|
+| کانفیگ، پروکسی یا اشتراک اضافه کنم | [Import و VPN](#connect) |
+| وضعیت اتصال، IP و کیفیت سرورها را ببینم | [Dashboard](#dashboard) |
+| اشتراک را خودکار به‌روز کنم | [Subscriptions](#subs) |
+| برای حساب لینوکس یا یک برنامه IP مجزا بسازم | [Routing](#routing) |
+| با موبایل به یک سرویس داخلی وصل شوم | [Access Server و QR](#access) |
+| پورت، سرعت، حجم و اعتبار هر کاربر را تعیین کنم | [مجوزها](#policy) و [سهمیه‌ها](#limits) |
+| بین چند دستگاه شبکهٔ خصوصی بسازم | [Mesh](#mesh) |
+| مصرف هر برنامه یا دستگاه را ببینم | [آمار و گزارش‌ها](#usage) |
+| ظاهر، پرچم‌ها و ماوس را تنظیم کنم | [Settings](#settings) |
 
-Build with Go 1.24+, GCC and CGO enabled. Run `go test ./...` and `go build -o linka .`. The systemd, polkit and routing files in `tun/` and `insights/` are examples. Adapt the username, UID, GID and interface to the target machine. Run network lab scripts only on a disposable Ubuntu test machine.
+**نقش هر بخش را از جهت اتصال تشخیص دهید.** در VPN، اوبونتو به یک سرور دیگر وصل می‌شود. در Access Server، دستگاه کاربر به اوبونتو وصل می‌شود. در Mesh، هر دستگاه عضو شبکهٔ خصوصی خودش است.
 
-## CLI
+<a name="install"></a>
 
-Run `linka` for the version, engine, service state, running profile, saved profiles and commands. Active means the service is running. It does not verify upstream connectivity.
+## ۱ — نصب روی اوبونتو
 
-Requires Go 1.24+, sing-box on PATH, and a working systemd user session.
+برای ساخت از سورس، Git، نسخهٔ ۱٫۲۴ یا جدیدتر Go، کامپایلر GCC و CGO فعال لازم است. برنامه را با حساب عادی اجرا کنید. بعضی عملیات شبکه هنگام اجرا مجوز `sudo` می‌خواهند.
 
-```sh
-go build -o linka .
+</div>
+
+```bash
+git clone https://github.com/aboolfazl-mhb/linka.git
+cd linka
+go version
+export CGO_ENABLED=1
+go test ./...
+go build -trimpath -o linka .
 install -Dm755 linka "$HOME/.local/bin/linka"
-linka import my-server /path/to/sing-box.json
-linka list
-linka connect my-server
-linka status
-linka logs
-linka disconnect
+export PATH="$HOME/.local/bin:$PATH"
+linka version
+linka
 ```
 
-Profiles are stored in ~/.config/linka/profiles with mode 0600. Existing names are not overwritten. Imports are checked using sing-box. Use trusted local sing-box JSON or the links below. Xray JSON is unsupported.
+<div dir="rtl">
 
-The service runs as the current user, without sudo, and is not enabled at boot. Its lifetime follows the systemd user manager. This version does not configure system proxy settings, TUN, routes or DNS. Starting the process does not prove upstream connectivity. Use your config's local proxy address explicitly in applications.
+اگر پوشهٔ پروژه را از قبل دارید، قبل از ساخت مجدد در همان پوشه `git pull --ff-only` را اجرا کنید. اگر ترمینال جدید فرمان را پیدا نکرد، مسیر `~/.local/bin` را به `PATH` حساب اضافه کنید.
 
-example-direct.json is a smoke-test configuration: local HTTP/SOCKS proxy on 127.0.0.1:17890 with DIRECT outbound. It does not connect to a VPN server.
+| بخش | پیش‌نیاز اجرا |
+|---:|---:|
+| VPN، تست و اشتراک | `sing-box` در PATH و نشست فعال `systemd --user` |
+| Routing | موارد بالا، `cgroup v2`، `iproute2` و `nftables` |
+| Access Server | `iproute2`، `nftables`، فعال بودن IPv4 forwarding و ابزار پروتکل انتخابی |
+| OpenVPN | `openvpn` و `openssl` |
+| WireGuard و Mesh | پشتیبانی WireGuard در کرنل، `wireguard-tools`، `iproute2` و `nftables`؛ برای QR ابزار `qrencode` |
+| Traffic Insights | گردآورندهٔ جداگانهٔ `bpftrace` و سرویس [insights](INSIGHTS.md) |
+| TUN سراسری | سرویس و قواعد مخصوص میزبان در [tun/](tun/) |
 
-```sh
+فایل‌های `tun/` و `insights/` نمونهٔ استقرارند. نام کاربر، شناسه‌های کاربر و گروه، رابط شبکه و مسیر فایل‌های اجرایی را با میزبان خود تطبیق دهید. ساخت باینری به‌تنهایی این سرویس‌ها را نصب نمی‌کند. اسکریپت‌های `*-lab.sh` را فقط روی ماشین آزمایشی اجرا کنید.
+
+<a name="connect"></a>
+
+## ۲ — اولین اتصال | Import و VPN
+
+1. در داشبورد <kbd>A</kbd> را بزنید یا وارد **Import** شوید و <kbd>Enter</kbd> بزنید.
+2. نامی مثل `office` وارد کنید. نام باید با حرف انگلیسی یا رقم شروع شود. بعد از آن `_` و `-` هم مجازند. حداکثر طول برای پروفایل ۶۴ و برای اشتراک ۶۰ نویسه است.
+3. در **Source** مقدار مناسب جدول را وارد کنید. ورودی در پنل مخفی می‌شود. فقط از منابع مورد اعتماد استفاده کنید.
+4. در **VPN** دسته را باز کنید، با کلیدهای جهت‌دار پروفایل را انتخاب کنید و <kbd>Enter</kbd> بزنید. اگر نشانگر روی منوی کناری است، ابتدا با <kbd>Enter</kbd> وارد فهرست شوید.
+5. با <kbd>H</kbd> اتصال HTTPS را بررسی کنید. در داشبورد <kbd>I</kbd> اطلاعات IP را باز می‌کند و <kbd>D</kbd> اتصال خروجی را قطع می‌کند.
+
+| نوع ورودی | مقدار Source و نکته |
+|---:|---:|
+| V2Ray | لینک `vless://`، `vmess://` با JSON در Base64، `trojan://` یا `ss://` بدون افزونه؛ تنظیمات متداول TCP، WebSocket و gRPC |
+| فایل محلی | مسیر JSON سازگار با sing-box؛ فایل کامل Xray JSON پشتیبانی نمی‌شود |
+| پروکسی تکی | `host:port:username:password` برای HTTP یا `socks5://user:pass@host:port` برای SOCKS5 |
+| HTTP دارای احراز هویت | `http://user:pass@host:port`؛ نشانی سادهٔ HTTP بدون کاربر می‌تواند اشتراک تشخیص داده شود |
+| اشتراک | نشانی HTTPS فهرست متنی یا Base64؛ حداکثر ۵۰۰ ورودی و ۴ MiB |
+| Webshare | لینک دانلود HTTPS با سطرهای چهاربخشی برای HTTP؛ برای SOCKS5 پیشوند `socks5+` را قبل از `https://` قرار دهید |
+
+در لینک‌ها نویسه‌های خاص نام کاربری و رمز را با percent-encoding بنویسید. فهرست VPN پروفایل‌های V2Ray، پروکسی‌ها و موارد دیگر را جدا می‌کند. عنوان نمایشی می‌تواند نام اصلی داخل اشتراک باشد. برای CLI از شناسهٔ ستون اول `linka list` استفاده کنید.
+
+**آزمون محلی بدون حساب واقعی** — در پوشهٔ پروژه و وقتی اتصال دیگری لازم ندارید، نمونهٔ زیر را اجرا کنید. پروفایل `smoke` به‌صورت مستقیم خارج می‌شود و برای بررسی عملکرد پروکسی محلی است. تغییر IP از این مثال انتظار نمی‌رود.
+
+</div>
+
+```bash
 linka import smoke example-direct.json
 linka connect smoke
 curl --proxy http://127.0.0.1:17890 https://example.com
 linka disconnect
 ```
 
-## Import links in 0.3.0
+<div dir="rtl">
 
-Press A, enter a short profile name, then paste a link in Source and press Enter. The field is masked. Pick a server and press Enter to switch. Generated profiles listen on 127.0.0.1:17890 (HTTP/SOCKS). The CLI accepts linka import NAME SOURCE and linka import NAME - for stdin.
+<a name="keys"></a>
 
-VLESS, classic Base64 JSON VMess, Trojan and Shadowsocks without plugins are supported for common TCP, WS and gRPC configurations. HTTP(S) subscriptions must contain a plain or Base64 list of links (up to 500 entries, 4 MiB). Subscription entries use stable numbered names. See 0.6.0 below.
+## ۳ — راهنمای کلیدهای پنل
 
-## Flags (0.4.0)
-Automatic detection uses terminal version and primary device attributes. WezTerm uses native emoji. Terminals advertising SIXEL use embedded Flagpack images (16x12 pixels). Recognized MobaXterm without SIXEL uses names only. Unknown terminals default to emoji. Check Settings for the selected mode. Override on launch with LINKA_FLAGS=emoji linka, LINKA_FLAGS=text linka or LINKA_FLAGS=sixel linka (only with SIXEL enabled). Images use flagpack-core 2.1.0, MIT, copyright 2021 Yummygum. License included in flags.zip.
+حروف میان‌بر را با صفحه‌کلید انگلیسی بزنید. حروف بزرگ جدول برای خوانایی‌اند. هرجا Shift لازم باشد صریحاً نوشته شده است. در فرم‌های ورود متن، کلیدها برای تایپ به کار می‌روند.
 
-## 0.5.0
-S / linka smart starts a user systemd monitor. S again / linka manual stops monitoring but leaves the proxy running. D / linka disconnect stops both. Manual selection exits smart mode.
-H / linka test NAME checks an imported proxy in isolation. linka test checks all eligible profiles, four at a time. HTTPS checks require a 204 from https://www.gstatic.com/generate_204. Direct and arbitrary custom profiles are excluded. Results depend on that endpoint. linka history NAME lists up to 20 checks (0 ms means failure). Scores use 60% success rate and 40% response time. Smart mode tests all supported profiles and selects the highest scoring successful one. It checks the active proxy every 30 seconds, retries after two misses and tests alternatives after three. Monitoring follows the user systemd session.
-From 0.7.0 dashboard traffic covers the managed proxy. Groups are inferred from numbered names. Provider quota and expiry are not collected.
+| کلید | کاربرد |
+|---:|---:|
+| <kbd>?</kbd> یا <kbd>F1</kbd> | عملیات همان صفحه؛ با جهت‌ها انتخاب و با Enter اجرا کنید |
+| <kbd>Ctrl</kbd> + <kbd>P</kbd> | جست‌وجوی فرمان‌ها و صفحه‌ها؛ متن را تایپ کنید، با جهت‌ها انتخاب کنید و Enter بزنید. Esc یا Ctrl+P پنجره را می‌بندد |
+| `Tab` و `Shift+Tab` | صفحهٔ بعد و قبل در پنل اصلی |
+| `↑↓` یا `K / J` | حرکت بین ردیف‌ها یا گزینه‌های منو |
+| `Enter` و `→` | ورود به بخش یا تمرکز روی فهرست؛ Enter روی مورد انتخاب‌شده عملیات آن را انجام می‌دهد |
+| `Esc` یا `←` | بازگشت یک سطح؛ Esc برای لغو فرم یا بستن راهنما |
+| `PgUp / PgDn` | پیمایش محتوای قابل اسکرول |
+| `Backspace` و `Ctrl+U` | حذف نویسهٔ آخر یا پاک‌کردن کل فیلد در فرم‌های پشتیبانی‌شده |
+| `Q` یا `Ctrl+C` | خروج از پنل؛ برای توقف هر سرویس از کلید همان بخش استفاده کنید |
 
-## 0.6.0
-Press P for Subscriptions. Up/down choose a group. E links an existing numbered group to a URL or replaces its source. A adds a new source. Enter opens the matching category under VPN. U refreshes, N changes the display name, X requires typing the key to remove the source. Removed profiles are hidden and retained on disk. Existing sessions are not restarted. For trusted feeds only, URLs are stored in ~/.config/linka/subscriptions.json (0600, plaintext). A source change cannot restore URLs discarded by earlier versions. Quota and expiry depend on Subscription-Userinfo.
-I sets hours (0 disables). A user systemd timer checks due groups every five minutes during the user systemd session. CLI: linka sub list, linka sub update [KEY], linka sub interval KEY HOURS, linka sub rename KEY NAME, linka sub delete KEY. Settings and stars are local in appearance.json. F stars the selected server, * filters favorites. Settings: Enter cycles themes, G logo, B motion, M mouse navigation and scrolling. Tab switches pages.
+<a name="dashboard"></a>
 
-## 0.7.0
-linka stats shows per-profile totals and daily data. Statistics uses the authenticated loopback Clash API of the managed sing-box process. No destination list is saved. The meter runs alongside the user service, even with the panel closed. Keep meter-api.json private. Totals start at activation and include requests through the proxy. The 7-day window includes today. Month starts on the first day of the Ubuntu system calendar month. CPU and memory refer to the sing-box service. Stops count service ends including switches. Failed exits refer to systemd failures, not all network interruptions. TCP latency uses successful samples of supported profiles at roughly 60-second intervals. Abrupt termination may lose the last sample.
+### داشبورد، آمار و لاگ‌ها
 
-## 0.8.0 · Ubuntu host
-V toggles system TUN. CLI: linka tun on, linka tun off, linka tun status. Off keeps the local proxy running. Disconnect stops both. TUN is not enabled at boot. It routes ordinary public traffic through the mixed proxy on 127.0.0.1:17890. Private LAN, Docker subnets and local DNS remain outside. If the listener disappears for four consecutive 3-second checks the guard stops the tunnel. This is not a kill switch. Health probes and upstream connections bind to eth0 on this host. The system service runs a separate sing-box with CAP_NET_ADMIN under DynamicUser. The installed polkit rule allows linkauser to start and stop only this unit. Files under tun/ are host-specific deployment references. The main CLI now requires /etc/linka/uplink.json on this deployment.
+در جست‌وجوی فرمان‌ها، گزینهٔ **Doctor** موتور، نشست systemd، DNS و HTTPS را بررسی می‌کند. **Network identity** جزئیات IP را نشان می‌دهد. **Toggle TUN** و **Disconnect** بلافاصله روی اتصال اثر می‌گذارند.
 
-## 0.9.0
-Dashboard checks the default system route and, when active, the local HTTP proxy on 127.0.0.1:17890. I toggles details, Z reveals or masks addresses, U refreshes on the dashboard. Automatic refresh every 60 seconds while the dashboard is open. IPinfo receives the HTTPS requests; ipify is the IP-only fallback. Location is approximate and reflects the exit address. Addresses are masked by default and kept in memory.
+| کلید | رفتار |
+|---:|---:|
+| `Enter`، `A`، `P`، `M` | ورود به VPN، افزودن پروفایل، اشتراک‌ها و شبکه‌های Mesh |
+| `I`، `Z`، `U` | باز کردن جزئیات IP، پنهان یا آشکار کردن آدرس و تازه‌سازی دستی |
+| `H`، `W` | تست HTTPS و سنجش سرعت دانلود و آپلود پروفایل فعال؛ تست سرعت ترافیک مصرف می‌کند |
+| `S` | روشن یا خاموش کردن انتخاب هوشمند؛ خاموش کردن پایش، اتصال فعلی را نگه می‌دارد |
+| `V` | روشن یا خاموش کردن TUN سراسری |
+| `D` | قطع پروکسی مدیریت‌شده، پایش هوشمند و TUN وابسته |
+| `Y`، `N`، `L` | آمار برنامه‌ها، اعلان‌ها و لاگ‌ها؛ در Statistics نیز Y و W و در Logs نیز N در دسترس‌اند |
 
-## Webshare and HTTP / SOCKS5 proxies
+در فهرست پروفایل، `Space` نیز مانند Enter عمل می‌کند.
 
-In Import press A, choose a group name and paste the HTTPS download URL into Source. Plain `host:port:username:password` rows default to HTTP CONNECT. Prefix the URL with `socks5+` for SOCKS5, including on refresh. Each feed supports up to 500 rows and 4 MiB.
+**تفاوت تست‌ها** — پینگ TCP زمان برقراری اتصال به پورت سرور را می‌سنجد. آزمون HTTPS برای پروفایل‌های پشتیبانی‌شده پاسخ ۲۰۴ از `www.gstatic.com/generate_204` را بررسی می‌کند. حالت هوشمند به نرخ موفقیت ۶۰٪ و زمان پاسخ ۴۰٪ وزن می‌دهد. انتخاب دستی سرور، پایش هوشمند را متوقف می‌کند. پایشگر تقریباً هر ۳۰ ثانیه پروکسی را بررسی می‌کند. آزمون سرعت با سرورهای Cloudflare تبادل داده دارد.
 
-For a single proxy paste one row, `http://user:pass@host:port` or `socks5://user:pass@host:port`. Percent-encode special characters in URI credentials. Select the server and press Enter in VPN → Proxies. Keep local profiles and subscription files private as they contain credentials.
+داشبورد مسیر پیش‌فرض و پروکسی فعال را جداگانه بررسی می‌کند. IP و موقعیت تقریبی از IPinfo و در حالت جایگزین فقط IP از ipify دریافت می‌شود. بررسی خودکار داشبورد تقریباً هر ۶۰ ثانیه است. مخفی‌سازی آدرس فقط نمایش را تغییر می‌دهد.
 
-### Proxy location and latency
+### VPN و فهرست پروفایل‌ها
 
-VPN → Proxies stores the first TCP ping and country per endpoint in `~/.config/linka/proxy-info.json`. Press T in Proxies to refresh. Country labels use the server IP and an offline [DB-IP Country Lite](https://db-ip.com/db/download/ip-to-country-lite) CSV. Install the uncompressed start-IP,end-IP,country-code file at `~/.config/linka/dbip-country.csv` and press T after updating it. Hostnames and addresses outside the dataset retain their original titles.
+| کلید | عملکرد |
+|---:|---:|
+| `Enter` | باز کردن دسته، اتصال به پروفایل یا قطع همان پروفایل فعال |
+| `/` و `R` | جست‌وجو و تغییر ترتیب فهرست |
+| `F` و `*` | تغییر ستارهٔ مورد انتخابی و فیلتر علاقه‌مندی‌ها |
+| `T` و `H` | تازه‌سازی پینگ TCP و تست HTTPS مورد انتخابی |
+| `X` و `C` | علامت‌زدن یا برداشتن علامت و مقایسهٔ ۲ تا ۵ مورد؛ X در این فهرست چیزی حذف نمی‌کند |
 
-## Routing (Ubuntu, v1.16)
+<a name="subs"></a>
 
-Run the panel as a regular user with a systemd user session, cgroup v2, iproute2, nftables and sing-box. Use Routing → B for offline bulk assignment or A to select a profile. Press Enter to focus the list. Edit with E, bind a Linux account with U, an executable with P, or a registered Mesh peer with G. A single dash clears a rule. S starts/stops the selected route with sudo authorization. H checks the exit address. L runs a fresh app instance in the route scope. X removes an inactive mapping only.
+### Subscriptions
 
-Each active /32 has a local mixed HTTP/SOCKS endpoint on port 17890. App scopes take precedence over UID rules. Automatic policies only affect new public IPv4 TCP flows except ports 22 and 53. Private/local, UDP (including QUIC) and IPv6 traffic can use the normal path. There is no kill switch. Mesh peers use an explicit proxy on the host Mesh IP and displayed port, subject to the existing Mesh ACL. Global TUN and Routing are mutually exclusive. Rules persist in SQLite. User services restart on failure, while reboot requires manual activation. Stop routes with S before ending the Linux session.
+| کلید | عملکرد |
+|---:|---:|
+| `A` و `Enter` | افزودن منبع جدید و نمایش پروفایل‌های اشتراک انتخاب‌شده در VPN |
+| `E` و `N` | تغییر URL منبع و تغییر نام نمایشی گروه |
+| `U` | دریافت مجدد همین اشتراک |
+| `I` | فاصلهٔ به‌روزرسانی از ۰ تا ۸۷۶۰ ساعت؛ صفر یعنی غیرفعال |
+| `X` | حذف منبع پس از تایپ کلید گروه |
 
-## Access Server (1.22)
+زمان‌سنج کاربر هر پنج دقیقه گروه‌های سررسیدشده را بررسی می‌کند. مقادیر حجم و انقضای اشتراک به اطلاعات `Subscription-Userinfo` ارائه‌دهنده بستگی دارند. پروفایل‌های حذف‌شده از فهرست پنهان می‌شوند و روی دیسک باقی می‌مانند. به‌روزرسانی، نشست فعال را دوباره اجرا نمی‌کند.
 
-Use A to create a draft. Choose OpenVPN TCP, OpenVPN UDP or WireGuard with the arrow keys, then review the subnet and port. Enter opens the selected plan's client reservations. A reserves an address, X releases it after name confirmation, E edits a plan and R reloads. Release reservations before deleting or resizing a network. Run `linka access list` to inspect saved plans. The SQLite records do not start listeners, create credentials or authorize clients.
+<a name="settings"></a>
 
-OpenVPN TCP, UDP and WireGuard are available. WireGuard uses wireguard-tools and qrencode. O exports a private linka.conf and linka.png. G displays the private QR for 45 seconds. R checks handshakes within three minutes. D resets the peer. Reconnect the client if needed. Export again after changing LAN targets. Stop the server before switching transports and export fresh client profiles. Match firewall and NAT rules to the selected transport. Without client policies, press S and enter one directly attached private LAN host. This starts a listener on all IPv4 interfaces and permits all ports on the chosen destination subject to existing firewall rules. Requires sudo, the selected protocol tools, iproute2, nftables and IPv4 forwarding. Open clients with Enter and use O with the reachable server IPv4. Keep the .ovpn file in ~/.config/linka/exports private. R refreshes, D disconnects and B permanently blocks the selected client. S stops the server. Closing the UI leaves it running. Start manually after reboot. PKI and block state persist in /var/lib/linka-access separately from SQLite.
+### Settings و پرچم‌ها
 
-Stop the server and press P on a reservation to set up to 16 comma-separated grants, e.g. 192.168.66.2:tcp:8080,192.168.66.3:udp:9001. IP:ping allows echo and IP:* allows all traffic. A single dash denies LAN access. With any policy present, unassigned clients have no LAN access. Ctrl+U then Enter clears a policy. Clearing the last one restores shared-host mode. Gateway ping remains available. Re-export WireGuard after destination changes.
+با `Enter` تم را عوض کنید. `G` نمایش لوگو، `B` انیمیشن، `M` کنترل با ماوس و `V` حالت TUN را تغییر می‌دهد. تنظیمات ظاهر و ستاره‌ها در `appearance.json` ذخیره می‌شوند.
 
-With the listener stopped, select a client and press L. Use total MiB, KiB/s per direction, UTC expiry (e.g. 1024,256,2027-12-31T23:59Z). 0,0,- is unrestricted. R reads usage. The counters cover permitted LAN IP traffic. Rate policing drops excess packets and allows short bursts. Increase the cumulative quota to renew. A background worker checks every two seconds. Limits reside in SQLite and usage snapshots in /var/lib/linka-access per server. Abrupt shutdown may lose usage since the last snapshot.
+برای نمایش کشور پروکسی‌ها فایل CSV بازشدهٔ [DB-IP Country Lite](https://db-ip.com/db/download/ip-to-country-lite) را در `~/.config/linka/dbip-country.csv` قرار دهید. کشور از IP سرور مشخص می‌شود و ممکن است با کشور IP خروجی تفاوت داشته باشد. پینگ اولیه و کشور ذخیره می‌شوند. برای سنجش مجدد `T` را بزنید.
+
+| متغیر هنگام اجرا | نتیجه |
+|---:|---:|
+| `linka` | تشخیص خودکار امکانات ترمینال |
+| `LINKA_FLAGS=emoji linka` | استفاده از ایموجی پرچم در ترمینال سازگار |
+| `LINKA_FLAGS=sixel linka` | نمایش تصویر واقعی Flagpack در ترمینال دارای SIXEL |
+| `LINKA_FLAGS=text linka` | نمایش متن در ترمینال‌های ناسازگار، از جمله بعضی نسخه‌های MobaXterm |
+
+تصاویر Flagpack از `flagpack-core 2.1.0` با مجوز MIT، متعلق به Yummygum، سال ۲۰۲۱ هستند. مجوز در [flags.zip](flags.zip) قرار دارد.
+
+
+<a name="routing"></a>
+
+## ۴ — انتخاب مسیر خروجی | Routing و TUN
+
+**Routing** برای زمانی مناسب است که چند پروفایل هم‌زمان لازم دارید. برای هر پروفایل سازگار یک آدرس خصوصی در `172.16.0.0/12` رزرو می‌شود. آدرس فقط وقتی مسیر روشن است روی رابط مجازی ظاهر می‌شود. برای دیدن آن از `ip -br addr` استفاده کنید.
+
+| کلید در Routing | کاربرد |
+|---:|---:|
+| `A` و `B` | افزودن یک پروفایل یا تخصیص گروهی به همهٔ موارد سازگار؛ مسیرها هنوز خاموش‌اند |
+| `Enter` و `↑↓` | تمرکز روی فهرست، انتخاب پروفایل و تأیید تخصیص |
+| `E` | تغییر IP مجازی به یک آدرس آزاد |
+| `U` | انتخاب حساب عادی لینوکس برای اتصال‌های جدید آن حساب |
+| `P` و `L` | ثبت نام یا مسیر فایل اجرایی بدون آرگومان و اجرای نمونهٔ جدید برنامه |
+| `G` | تعیین IP خصوصی یک دستگاه ثبت‌شدهٔ Mesh برای دسترسی به پروکسی میزبان |
+| `S` | شروع یا توقف مسیر انتخاب‌شده |
+| `H` | آزمون HTTPS از همان مسیر و نمایش IP خروجی |
+| `X` | حذف تخصیص با تایپ `REMOVE`؛ پروفایل اصلی باقی می‌ماند |
+
+**نمونهٔ کاربردی** — با `A` پروفایل را انتخاب کنید، با `P` نام `curl` را بدهید و با `S` مسیر را روشن کنید. با `H` خروجی را بررسی کنید. برای اجرای برنامه با آرگومان، در نمونهٔ زیر به‌جای `office` شناسهٔ پروفایل خودتان را بگذارید.
+
+</div>
+
+```bash
+linka routing launch office -4 --noproxy '*' https://checkip.amazonaws.com/
+```
+
+<div dir="rtl">
+
+- برای ویرایش ابتدا مسیر را متوقف کنید. برای حذف یک قانون حساب، برنامه یا دستگاه، فیلد را با `Ctrl+U` پاک کنید و `-` وارد کنید.
+- قانون برنامه بر حساب اولویت دارد. نمونهٔ جدید باید در گروه پردازشی لینکا بماند. برنامه‌ای که به فرایند قبلی وصل می‌شود ممکن است مسیر تازه را نگیرد.
+- پوشش خودکار شامل TCP عمومی IPv4 است. پورت‌های ۲۲ و ۵۳، ترافیک محلی و خصوصی، UDP از جمله QUIC و IPv6 ممکن است مستقیم عبور کنند. تنظیم دستی HTTP یا SOCKS5 روی IP مجازی با پورت `17890` هم ممکن است.
+- برای Mesh، سیاست عضو باید پورت TCP نمایش‌داده‌شده را مجاز کند. در دستگاه مقابل، IP داخلی Mesh میزبان و همان پورت را برای پروکسی برنامه وارد کنید. پروفایل Direct به دستگاه Mesh ارائه نمی‌شود.
+- وضعیت `UP` پاسخ‌گویی سرویس محلی را نشان می‌دهد. بستن پنل مسیر را متوقف نمی‌کند. قبل از پایان نشست لینوکس با `S` آن را متوقف کنید. بعد از راه‌اندازی مجدد، مسیر را دستی روشن کنید.
+
+### چه زمانی TUN را روشن کنم؟
+
+اگر می‌خواهید ترافیک عمومی سیستم از پروفایل فعال عبور کند، ابتدا مسیرهای Routing را خاموش کنید، به پروفایل وصل شوید و بعد در داشبورد `V` بزنید. استقرار نمونه از پروکسی محلی `127.0.0.1:17890` استفاده می‌کند. شبکه‌های خصوصی، برخی زیرشبکه‌های Docker و DNS محلی می‌توانند مسیر قبلی را حفظ کنند. `linka tun off` پروکسی محلی را روشن نگه می‌دارد. `linka disconnect` هر دو را متوقف می‌کند. این حالت قطع کامل اینترنت در زمان خرابی را تضمین نمی‌کند.
+
+<a name="access"></a>
+
+## ۵ — دسترسی کاربر بیرونی | Access Server
+
+فرض کنید کاربر موبایل باید فقط به وب‌سرویس `192.168.66.2` روی پورت TCP شمارهٔ `8080` دسترسی داشته باشد. اوبونتو باید به همان LAN مستقیماً متصل باشد. اگر سرویس روی شبکهٔ شرکت است، نصب لینکا روی یک VPS جدا به‌تنهایی مسیر شرکت را ایجاد نمی‌کند.
+
+### ساخت سرور و دریافت فایل اتصال
+
+1. با `Ctrl+P` عبارت `Access Server` را پیدا کنید. با `A` نام سرور را ثبت کنید. با `← / →` بین OpenVPN TCP، OpenVPN UDP و WireGuard انتخاب کنید.
+2. شبکهٔ کلاینت را مثلاً `10.90.0.0/24` بگذارید. این رنج نباید با LAN یا مسیرهای دیگر تداخل داشته باشد. در این مثال `10.90.0.1` دروازه و `10.90.0.2` اولین IP کاربر است. پورت‌های پیشنهادی OpenVPN و WireGuard به‌ترتیب `1194` و `51820/UDP` هستند.
+3. روی سرور `Enter` بزنید. با `A` برای هر دستگاه یک کاربر جدا بسازید. روی کاربر `P` بزنید و `192.168.66.2:tcp:8080` را ذخیره کنید. برای محدودیت مصرف از `L` استفاده کنید.
+4. با `Esc` به سرورها برگردید. `S` را بزنید و شروع را تأیید کنید. سرور روی همهٔ رابط‌های IPv4 گوش می‌دهد. اگر هیچ قانونی تعریف نشده باشد، برنامه IP یک میزبان داخلی مشترک را می‌پرسد و همهٔ پورت‌های آن مقصد را مجاز می‌کند.
+5. دوباره با `Enter` وارد کاربران شوید. روی کاربر `O` بزنید و **IPv4 قابل‌دسترس سرور برای کلاینت** را وارد کنید. این آدرس با IP وب‌سرویس داخلی و IP رزروشدهٔ کاربر فرق دارد. اگر سرور پشت NAT است، دسترسی ورودی و انتقال پورت باید برای همان پروتکل فراهم باشد.
+6. در OpenVPN فایل `.ovpn` را روی دستگاه وارد کنید. در WireGuard فایل `linka.conf` را وارد کنید یا بعد از خروجی گرفتن با `G` کد QR را نمایش دهید و در برنامهٔ موبایل گزینهٔ اسکن QR را انتخاب کنید.
+7. پس از اتصال، روی دستگاه کاربر `http://192.168.66.2:8080` را باز کنید. اگر فقط این پورت مجاز است، پاسخ نگرفتن از پینگ آن میزبان طبیعی است.
+
+**فایل‌های اتصال خصوصی‌اند.** خروجی‌ها در `~/.config/linka/exports/` ذخیره می‌شوند. فایل کانفیگ و تصویر `linka.png` هر دو کلید خصوصی دارند. QR پنل با هر کلید یا پس از ۴۵ ثانیه بسته می‌شود. فایل تصویر روی دیسک باقی می‌ماند.
+
+| محل | کلید | عملکرد |
+|---:|---:|---:|
+| سرورها | `A / E / X` | ساخت، ویرایش و حذف با تکرار نام؛ پیش از حذف یا تغییر رنج، رزروها را آزاد کنید |
+| سرورها | `S / Enter` | شروع یا توقف شنونده و ورود به کاربران |
+| کاربران | `A / X` | رزرو IP ثابت و آزادسازی پس از تأیید نام |
+| کاربران | `P / L` | تنظیم دسترسی LAN و محدودیت مصرف، وقتی سرور خاموش است |
+| کاربران | `O / G` | تهیهٔ فایل اتصال و نمایش QR آخرین خروجی همان کاربر WireGuard |
+| کاربران | `D` | قطع نشست OpenVPN یا بازنشانی ارتباط WireGuard؛ اتصال مجدد ممکن است |
+| کاربران | `B` | مسدودسازی دائمی پروفایل پس از تایپ نام دقیق؛ برای قطع موقت از D استفاده کنید |
+| هر دو | `R / Esc` | تازه‌سازی وضعیت و مصرف، یا بازگشت به سطح قبل |
+
+خروج از پنل، Access Server را متوقف نمی‌کند. برای توقف از `S` استفاده کنید. پس از راه‌اندازی مجدد سیستم، سرور را دوباره روشن کنید. بعد از تغییر پروتکل، آدرس یا پورت سرور، خروجی جدید بگیرید. پس از تغییر مقصدهای LAN، فایل WireGuard را نیز تجدید کنید. OpenVPN در اتصال بعدی مسیرهای کاربر را دریافت می‌کند.
+
+<a name="policy"></a>
+
+### مجوزهای هر کاربر | کلید P
+
+حداکثر ۱۶ قانون را با ویرگول انگلیسی جدا کنید. مقصد باید IPv4 خصوصی، خارج از رنج تونل و روی شبکهٔ متصل مستقیم باشد.
+
+| مقدار | دسترسی مجاز |
+|---:|---:|
+| `192.168.66.2:tcp:8080` | فقط TCP روی پورت ۸۰۸۰ |
+| `192.168.66.3:udp:9001` | فقط UDP روی پورت ۹۰۰۱ |
+| `192.168.66.2:ping` | فقط درخواست پینگ به همان مقصد |
+| `192.168.66.2:*` | همهٔ پروتکل‌ها و پورت‌های آن میزبان |
+| `-` | بدون دسترسی به LAN |
+| `Ctrl+U` سپس `Enter` | پاک کردن قانون اختصاصی |
+
+**مثال چند مقصد** — `192.168.66.2:tcp:8080,192.168.66.3:udp:9001`
+
+با ثبت اولین قانون یا خط تیره، دسترسی مشترک غیرفعال می‌شود. در این حالت کاربر بدون قانون به LAN دسترسی ندارد. پاک‌کردن آخرین قانون، حالت مقصد مشترک را برمی‌گرداند. پینگ دروازهٔ تونل مستقل از مجوز LAN است.
+
+<a name="limits"></a>
+
+### حجم، سرعت و اعتبار | کلید L
+
+سه مقدار را با ویرگول انگلیسی بنویسید. ترتیب از چپ به راست **سهمیهٔ کل به MiB، سرعت هر جهت به KiB/s، زمان انقضا به UTC** است.
+
+| نمونه | نتیجه |
+|---:|---:|
+| `1024,256,2027-12-31T23:59Z` | یک GiB مجموع مصرف، سقف ۲۵۶ KiB/s در هر جهت و زمان انقضای مشخص |
+| `500,0,-` | فقط ۵۰۰ MiB سهمیه |
+| `0,512,-` | فقط سقف سرعت ۵۱۲ KiB/s |
+| `0,0,-` | بدون محدودیت؛ همین کار با پاک‌کردن فیلد و Enter انجام می‌شود |
+
+با `R` مجموع ارسال و دریافت را بخوانید. برای تمدید، سقف کل را از مصرف قبلی بالاتر ببرید یا تاریخ را تغییر دهید. تغییر محدودیت، شمارنده را صفر نمی‌کند. ترافیک مجاز LAN محاسبه می‌شود. پینگ دروازه و سربار تونل جزو آن نیست. سقف سرعت با حذف بسته‌های اضافی اعمال می‌شود و جهش کوتاه ممکن است. پایشگر هر دو ثانیه مصرف را بررسی می‌کند و با پایان اعتبار یا سهمیه، دسترسی را قطع می‌کند.
+
+| وضعیت | معنی |
+|---:|---:|
+| `LISTENING / OFFLINE` | در سطح سرور، رابط فعال یا متوقف است |
+| `ONLINE / OFFLINE` | در فهرست OpenVPN، نشست فعال دارد یا ندارد |
+| `RECENT / NO RECENT HANDSHAKE` | در سه دقیقهٔ اخیر تبادل کلید WireGuard دیده شده یا نشده است؛ یک تونل بی‌ترافیک هم ممکن است قدیمی دیده شود |
+| `QUOTA / EXPIRED` | سهمیه تمام شده یا زمان انقضا گذشته است |
+| `BLOCKED` | مدیر، پروفایل را مسدود کرده است |
+
+
+<a name="mesh"></a>
+
+## ۶ — شبکهٔ خصوصی دستگاه‌ها | Mesh
+
+برای دو VM که هر دو لینکا دارند، یک شبکهٔ Mesh بسازید. هر **شبکه** یک محدودهٔ خصوصی دارد، هر **عضو** صاحب یک سیاست دسترسی است و هر **دستگاه** آدرس و کلید خودش را دارد.
+
+1. روی میزبان، در داشبورد `M` و سپس `A` را بزنید. نام شبکه را وارد کنید و رنج پیشنهادی را با شبکه‌های هر دو طرف مقایسه کنید.
+2. در مرحلهٔ بازبینی، `Enter` شبکه، عضو، دستگاه و کلید محلی را با هم می‌سازد. `Tab` برای سفارشی‌سازی مشخصات، `E` برای ساخت شبکهٔ خالی و `Esc` برای لغو است.
+3. روی دستگاه محلی `Enter` بزنید و پورت UDP را تأیید کنید. اگر شبکه را خالی ساخته‌اید، ابتدا عضو و دستگاه بسازید و با `T` سپس `G` کلید محلی بگیرید.
+4. برای مهمان یک عضو و دستگاه جدا بسازید. روی عضو با `L` دسترسی را مشخص کنید. برای مثال `icmp,tcp:443` اجازهٔ پینگ و اتصال TCP به پورت ۴۴۳ می‌دهد.
+5. روی دستگاه جفت‌نشدهٔ مهمان در پنل میزبان `T` سپس `I` را بزنید و IPv4 قابل دسترس میزبان را وارد کنید. دعوت یک‌بارمصرف را خصوصی ارسال کنید.
+6. مهمان در صفحهٔ Mesh با `Shift+J` دعوت را وارد می‌کند. پنج دقیقه فرصت دارد. دعوت مستقیم نیازمند دسترسی TCP و UDP به پورت انتخابی میزبان است. بعد از اتصال، زمان آخرین تبادل کلید را بررسی کنید.
+
+| صفحه | کلیدها و رفتار |
+|---:|---:|
+| شبکه‌ها | `A` ساخت، `E` ویرایش، `X` حذف با تأیید نام، `Enter` اعضا، `R` بازخوانی |
+| بررسی شبکه | `H` سلامت، `B` تاریخچه، `U` مصرف، `N` اعلان‌ها |
+| اعضا و دستگاه‌ها | `A` افزودن، `E` تغییر نام، `S` یا `Space` تغییر وضعیت، `B` بازگشت، `X` حذف، `R` بازخوانی |
+| اعضا | `L` تغییر مجوز و `Enter` نمایش دستگاه‌ها |
+| دستگاه‌ها | `T` تنظیمات WireGuard، `Enter` روی ردیف دستگاه برای تغییر وضعیت، `G` کلید محلی، `P` ثبت یا ویرایش طرف مقابل، `F` فراموش‌کردن آن با تأیید `FORGET`، `I` دعوت |
+| تونل | `Enter` شروع تونل محلی، `V` اتصال به همتای ثبت‌شده از طریق Relay، `D` توقف، `R` تازه‌سازی هویت |
+| Relay | `Y` ورود به صفحهٔ واسط، `Enter` شروع، `1` و `2` نمایش بلیت‌های جداگانه، `D` توقف |
+| سمت کلاینت Relay | در فهرست Via با `Enter` دستگاه را انتخاب کنید و بلیت همان طرف را بدهید |
+
+**وقتی ارتباط مستقیم برقرار نمی‌شود**، برای دو دستگاه از قبل جفت‌شده می‌توانید از یک میزبان سوم قابل‌دسترس استفاده کنید. ابتدا تونل مستقیم را متوقف کنید. روی واسط دو بلیت مستقل بسازید و به هر طرف فقط بلیت خودش را بدهید. بلیت‌ها پنج دقیقه برای اتصال فرصت دارند. با قطع یکی از طرفین نشست تمام می‌شود. دعوت مستقیم از Relay عبور نمی‌کند. [راهنمای جفت‌سازی دستی و Relay](MESH.md)
+
+تونل Mesh که از داخل پنل شروع شده با خروج از پنل متوقف می‌شود. ثبت شبکه به‌تنهایی رابط فعال ایجاد نمی‌کند.
+
+<a name="usage"></a>
+
+## ۷ — آمار و گزارش‌ها
+
+| منبع | چه چیزی اندازه‌گیری می‌شود؟ |
+|---:|---:|
+| **Statistics** و `linka stats` | مصرف پروفایل‌ها از زمان فعال‌شدن شمارندهٔ sing-box، زمان فعالیت، توقف‌ها و نمونه‌های TCP |
+| **Traffic Insights** و `linka apps` | مصرف برنامه‌های میزبان، شامل برخی ارتباط‌های محلی و مستقیم؛ پردازش sing-box از این گزارش کنار گذاشته می‌شود |
+| **Mesh → U** | مصرف شبکهٔ خصوصی، مقایسهٔ دوره‌ها و سهم دستگاه‌های محلی |
+| **Access Server → کاربران → R** | مجموع ترافیک مجاز هر کاربر با LAN و وضعیت اعتبار او |
+
+در Statistics، یک توقف می‌تواند نتیجهٔ تعویض پروفایل باشد. تعداد خروج‌های ناموفق systemd همهٔ اختلالات شبکه را نشان نمی‌دهد. نام برنامه‌ها در Traffic Insights از کرنل می‌آید و ممکن است کوتاه یا تجمیع شده باشد. جزئیات استقرار و محدودیت‌ها در [INSIGHTS.md](INSIGHTS.md) آمده است.
+
+| کلید در Mesh | عملکرد |
+|---:|---:|
+| `W / M` در مصرف | هفتهٔ شنبه تا جمعه یا ماه میلادی به وقت تهران |
+| `P / N / T` | دورهٔ قبلی، بعدی یا امروز؛ در تاریخچه بین روزها حرکت می‌کند. جهت چپ و راست نیز دوره را عوض می‌کنند |
+| `A` | مقایسهٔ روزهای کامل دوره‌ها و برآورد پایان ماه پس از حداقل سه روز کامل |
+| `D` | نمایش سهم دستگاه‌های محلی؛ `Unattributed` یعنی مصرف بدون شناسهٔ دستگاه |
+| `L` | بودجهٔ هشدار، مثلاً `5GiB` یا `off` برای خاموش کردن |
+| `C` | خروجی CSV در `~/.config/linka/exports/` |
+| `R` | بازخوانی گزارش، تاریخچه یا سلامت |
+
+بودجهٔ Mesh در ۸۰٪ و ۱۰۰٪ هشدار می‌دهد. قطع خودکار به‌خاطر اتمام سهمیه مربوط به [Access Server](#limits) است.
+
+<a name="cli"></a>
+
+## ۸ — مرجع فرمان‌ها و سوئیچ‌ها
+
+در جدول‌ها عبارت داخل `[ ]` اختیاری است. خود کروشه‌ها را تایپ نکنید. `NAME` یا `PROFILE` شناسهٔ پروفایل، `KEY` کلید اشتراک و `ID` شناسهٔ شیء در همان بخش است. برای عبارت‌های چندکلمه‌ای از کوتیشن استفاده کنید.
+
+### اجرای برنامه و مدیریت اتصال
+
+| فرمان | کاربرد |
+|---:|---:|
+| `linka` | پنل تعاملی در ترمینال یا خلاصهٔ متنی در خروجی غیرتعاملی |
+| `linka help` یا `linka --help` | راهنمای کوتاه فرمان‌ها |
+| `linka version` | نسخهٔ نصب‌شده |
+| `linka doctor` | بررسی وابستگی‌ها و وضعیت اتصال |
+| `linka check-update` | نمایش وضعیت بسته در APT؛ برای ساخت محلی منبع به‌روزرسانی تعریف نمی‌کند |
+| `linka mini` و `linka mini once` | نوار زنده در ترمینال یا یک نمونهٔ متنی |
+| `linka import NAME SOURCE` | وارد کردن مسیر فایل، لینک، پروکسی یا اشتراک |
+| `linka import NAME -` | خواندن منبع از ورودی استاندارد، مثلاً `linka import office - < source.txt` |
+| `linka list` و `linka find TEXT` | فهرست شناسه‌ها و جست‌وجو در شناسه و عنوان |
+| `linka connect NAME` | اعتبارسنجی، اتصال دستی و توقف حالت هوشمند |
+| `linka status` و `linka logs` | وضعیت سرویس کاربر و ۵۰ خط آخر لاگ آن |
+| `linka disconnect` | قطع پروکسی، TUN وابسته و پایش هوشمند |
+| `linka smart` و `linka manual` | شروع انتخاب هوشمند و توقف پایش بدون قطع پروکسی |
+| `linka test [NAME]` | آزمون HTTPS یک مورد یا همهٔ پروفایل‌های واجد شرایط |
+| `linka history NAME` | تاریخچهٔ حداکثر ۲۰ تست؛ صفر میلی‌ثانیه یعنی تست ناموفق |
+| `linka speed [NAME]` | آزمون سرعت اتصال فعال یا پروفایل مشخص |
+| `linka compare A B [C D E]` | مقایسهٔ دو تا پنج پروفایل |
+| `linka tun on`، `linka tun off`، `linka tun status` | روشن، خاموش و بررسی وضعیت TUN |
+| `linka access list` | نمایش سرورها، پروتکل، وضعیت، رنج، دروازه و تعداد رزروها؛ ساخت و مدیریت کاربر در پنل انجام می‌شود |
+
+### اشتراک‌ها، آمار و پشتیبان
+
+| فرمان | کاربرد |
+|---:|---:|
+| `linka sub list` | نمایش اشتراک‌ها و کلید هر گروه |
+| `linka sub update [KEY]` | به‌روزرسانی یک گروه یا همهٔ گروه‌ها |
+| `linka sub interval KEY HOURS` | تنظیم دورهٔ به‌روزرسانی به ساعت؛ صفر غیرفعال است |
+| `linka sub rename KEY "New name"` | تغییر عنوان نمایشی |
+| `linka sub delete KEY` | حذف منبع و پنهان کردن پروفایل‌های آن |
+| `linka stats` | آمار پروفایل‌ها و مجموع‌های روزانه |
+| `linka apps [YYYY-MM-DD]` | مصرف برنامه‌ها در روز انتخابی |
+| `linka report day`، `linka report month`، `linka report year` | تجمیع مصرف، زمان و توقف‌ها به تفکیک روز، ماه یا سال |
+| `linka notifications` | اعلان‌ها و رویدادها |
+| `linka backup FILE` | پشتیبان رمزگذاری‌شده در یک فایل جدید با عبارت عبور حداقل ۱۰ نویسه‌ای |
+| `linka restore FILE` | بازیابی تعاملی؛ فایل‌های موجود و متفاوت بازنویسی نمی‌شوند |
+
+### مسیریابی با CLI
+
+| فرمان | کاربرد |
+|---:|---:|
+| `linka routing list` | نمایش IP، وضعیت، حساب، برنامه، همتا و پورت Mesh |
+| `linka routing assign-all` | تخصیص گروهی آدرس‌های آزاد |
+| `linka routing add PROFILE [auto]` | رزرو خودکار IP برای یک پروفایل سازگار |
+| `linka routing add PROFILE IP` و `linka routing ip PROFILE IP` | افزودن با آدرس دلخواه یا تغییر آدرس موجود |
+| `linka routing user PROFILE USER` | تعیین حساب لینوکس |
+| `linka routing app PROFILE EXECUTABLE` | تعیین برنامهٔ اجرایی |
+| `linka routing mesh PROFILE PEER_IP` | تعیین دستگاه Mesh مجاز |
+| `linka routing start PROFILE` و `linka routing stop PROFILE` | شروع و توقف مسیر |
+| `linka routing launch PROFILE [ARGS...]` | اجرای برنامهٔ ثبت‌شده با آرگومان‌های انتخابی |
+| `linka routing test PROFILE` | بررسی آدرس خروجی |
+| `linka routing remove PROFILE` | حذف تخصیص خاموش؛ برای پاک کردن فقط یک قانون در user، app یا mesh به‌جای مقدار `-` بگذارید |
+
+### شبکه‌ها، اعضا و دستگاه‌های Mesh
+
+فرمان‌های این بخش با `linka mesh` شروع می‌شوند. `CIDR` محدوده‌ای مثل `10.77.0.0/24` و `DESCRIPTION` توضیح دلخواه است.
+
+| فرمان | کاربرد |
+|---:|---:|
+| `linka mesh help` یا `linka mesh --help` | راهنمای کامل Mesh |
+| `linka mesh list` و `linka mesh show ID` | فهرست شبکه‌ها و جزئیات یک شبکه |
+| `linka mesh create NAME CIDR [DESCRIPTION]` | ساخت تعریف محلی شبکه |
+| `linka mesh edit ID NAME CIDR [DESCRIPTION]` | ویرایش مشخصات شبکه |
+| `linka mesh delete ID --confirm` | تأیید صریح حذف شبکه |
+| `linka mesh members NETWORK_ID` | اعضای یک شبکه |
+| `linka mesh devices MEMBER_ID` | دستگاه‌های یک عضو |
+| `linka mesh access MEMBER_ID [POLICY]` | خواندن یا تنظیم سیاست عضو با `all`، `none` یا فهرستی مثل `icmp,tcp:443,udp:53` |
+
+برای مدیریت عضو یا دستگاه، یکی از پسوندهای زیر را بعد از فرمان فهرست مربوط به آن قرار دهید. مثلاً `linka mesh members NETWORK_ID add Ali` یک عضو می‌سازد و `linka mesh devices MEMBER_ID add Laptop` یک دستگاه ثبت می‌کند.
+
+| پسوند | عملکرد |
+|---:|---:|
+| `add NAME` | افزودن مورد جدید |
+| `rename ID NAME` | تغییر نام مورد انتخابی |
+| `enable ID` یا `disable ID` | فعال یا غیرفعال کردن |
+| `delete ID --confirm` | حذف با تأیید صریح؛ ID باید متعلق به همان فهرست باشد |
+
+### تونل، دعوت و گزارش‌های Mesh
+
+| فرمان | کاربرد |
+|---:|---:|
+| `linka mesh tunnel key DEVICE` | ایجاد هویت محلی و نمایش کلید عمومی |
+| `linka mesh tunnel peer DEVICE PUBLIC_KEY IP:PORT` | ثبت کلید عمومی و مقصد طرف مقابل؛ برای یادگیری مقصد از ترافیک احرازشده به‌جای `IP:PORT` از `-` استفاده کنید |
+| `linka mesh tunnel forget DEVICE` | حذف اطلاعات همتای ثبت‌شده |
+| `linka mesh tunnel run LOCAL_DEVICE UDP_PORT` | اجرای تونل دستگاه محلی |
+| `linka mesh tunnel status LOCAL_DEVICE` | وضعیت تونل محلی |
+| `linka mesh invite LOCAL_DEVICE GUEST_DEVICE LOCAL_IPV4:PORT` | تولید دعوت یک‌بارمصرف |
+| `linka mesh join [UDP_PORT]` | پیوستن با دعوت از ورودی استاندارد |
+| `linka mesh relay LAN_IP:TCP_PORT` | اجرای واسط برای دو طرف |
+| `linka mesh via LOCAL_DEVICE REMOTE_DEVICE UDP_PORT` | اتصال از طریق واسط با بلیت روی ورودی استاندارد |
+| `linka mesh health NETWORK_ID [--json]` | سلامت شبکه در قالب متنی یا JSON |
+| `linka mesh history NETWORK_ID [YYYY-MM-DD] [--json]` | تاریخچهٔ روز مشخص |
+| `linka mesh usage NETWORK_ID week [YYYY-MM-DD]` | مصرف هفتهٔ شامل تاریخ انتخابی |
+| `linka mesh usage NETWORK_ID month [YYYY-MM-DD]` | مصرف ماه شامل تاریخ انتخابی |
+| `linka mesh budget NETWORK_ID [VALUE]` | نمایش یا تنظیم بودجه با مقادیری مثل `100MiB`، `5GiB` و `off` |
+
+برای هر گزارش `usage` فقط یکی از سوئیچ‌های `--json` برای دادهٔ ساخت‌یافته، `--csv` برای جدول دوره یا `--devices-csv` برای تفکیک دستگاه‌ها را در انتهای فرمان بگذارید.
+
+</div>
+
+```bash
+linka mesh usage NETWORK_ID month --json
+linka mesh usage NETWORK_ID week --csv > week.csv
+linka mesh usage NETWORK_ID month --devices-csv > devices.csv
+```
+
+<div dir="rtl">
+
+<details>
+<summary><strong>فرمان‌های داخلی سرویس‌ها و پایشگرها</strong></summary>
+
+این نام‌ها ممکن است در لاگ یا تعریف سرویس دیده شوند. برای استفادهٔ روزمره از فرمان‌های عمومی بالا استفاده کنید.
+
+| فرمان داخلی | نقش |
+|---:|---:|
+| `linka auto-connect NAME` | تعویض پروفایل توسط پایشگر بدون خاموش کردن حالت هوشمند |
+| `linka watch` | حلقهٔ پایش انتخاب هوشمند |
+| `linka meter` | ثبت آمار پروکسی مدیریت‌شده |
+| `linka ingest` | دریافت نمونه‌های Traffic Insights برای پایگاه داده |
+| `linka sub due` | به‌روزرسانی گروه‌هایی که زمانشان رسیده است |
+| `linka mesh-worker` | اجرای عملیات سطح سیستم برای Mesh |
+| `linka access-worker` | اجرای درخواست مدیریتی Access Server |
+| `linka access-meter DEVICE` | پایش سهمیه و اعتبار در پس‌زمینه |
+
+</details>
+
+<a name="help"></a>
+
+## ۹ — فایل‌ها، پشتیبان و رفع مشکل
+
+مسیرهای نسبی جدول در `~/.config/linka/` قرار دارند.
+
+| مسیر | محتوا |
+|---:|---:|
+| `profiles/` و `subscriptions.json` | پروفایل‌ها، عنوان‌ها و URLهای اشتراک؛ ممکن است اطلاعات ورود را به‌صورت خوانا نگه دارند |
+| `appearance.json` | ظاهر و علاقه‌مندی‌ها |
+| `linka.db` | SQLite برای آمار، تخصیص مسیر، سرورها، رزروها و محدودیت‌ها |
+| `mesh.db` | شبکه‌ها، اعضا و کلیدهای خصوصی Mesh |
+| `meter-api.json` | تنظیمات خصوصی رابط محلی آمار |
+| `exports/` | گزارش‌ها، فایل‌های اتصال و QR |
+| `/var/lib/linka-access/` | مسیر سیستمی کلیدها، مسدودی‌ها و آمار تجمعی `usage.json` هر سرور |
+
+**دامنهٔ پشتیبان** — `linka backup` فقط پروفایل‌ها و عنوان‌ها، اشتراک‌ها و ظاهر را ذخیره می‌کند. دیتابیس‌ها، کلیدهای سرور، فایل‌های خروجی و تاریخچهٔ مصرف را جداگانه پشتیبان بگیرید. برای SQLite فعال از سازوکار Backup خود SQLite استفاده کنید. خاموشی ناگهانی ممکن است آخرین نمونهٔ مصرف را از بین ببرد. کلید خصوصی، QR، بلیت، فایل پشتیبان و لینک اشتراک را در مخزن یا گزارش عمومی قرار ندهید.
+
+| نشانه | بررسی پیشنهادی |
+|---:|---:|
+| `ACTIVE` است ولی IP عوض نشده | اجرای سرویس را با مسیر خروجی اشتباه نگیرید. `H` را بزنید، پروکسی برنامه یا TUN را بررسی کنید و مطمئن شوید پروفایل Direct نیست. |
+| IP رزروشده را با `ifconfig` نمی‌بینم | رزرو آدرس به‌تنهایی رابط نمی‌سازد. مسیر یا تونل را شروع کنید و `ip -br addr` را روی دستگاه مربوط ببینید. |
+| گوشی وصل می‌شود ولی مقصد پاسخ نمی‌دهد | IP مقصد و پورت سرویس، سیاست P، مسیر مستقیم میزبان، IPv4 forwarding و فایروال موجود را بررسی کنید. پس از تغییر مقصد WireGuard فایل تازه بگیرید. |
+| کلید G کد QR را نمایش نمی‌دهد | ابتدا روی همان کاربر WireGuard با O خروجی بگیرید. اگر ترمینال کوچک است از تصویر PNG استفاده کنید. |
+| پرچم در MobaXterm ناقص است | وضعیت SIXEL یا پشتیبانی فونت ایموجی را بررسی کنید. برای نمایش متنی `LINKA_FLAGS=text linka` را امتحان کنید. |
+| آمار برنامه‌ها خالی است | وضعیت `linka-insights.service` و نصب گردآورنده را بررسی کنید. |
+| فرمان اتصال خطا می‌دهد | `linka doctor`، `linka status` و `linka logs` را بررسی کنید. برنامه را با همان حساب مالک پروفایل اجرا کنید. |
+
+[بازگشت به ابتدا](#top)　·　[مرجع CLI](#cli)　·　[راهنمای فنی Mesh](MESH.md)　·　[English](README.en.md)
+
+</div>
