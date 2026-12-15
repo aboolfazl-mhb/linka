@@ -11,6 +11,11 @@ import (
 const accessPage = 12
 
 type accessPanel struct {
+	exitMenu []exitChoice
+	exitPos  int
+	clientMonitor
+	groupPanel
+	securityPanel
 	qrView, qrFile       string
 	qrServer, qrClient   int64
 	qrUntil              time.Time
@@ -25,6 +30,7 @@ type accessPanel struct {
 }
 
 func (m *model) reloadAccess(id int64) {
+	defer m.refreshClients()
 	if db == nil {
 		return
 	}
@@ -195,6 +201,7 @@ func (m *model) accessKey(v tea.KeyMsg) bool {
 			return false
 		}
 		m.clientsOpen = false
+		m.clientMonitor = clientMonitor{}
 		m.reloadAccess(0)
 	case "r":
 		m.reloadAccess(0)
@@ -249,13 +256,27 @@ func (m model) accessCard(h, w int) []string {
 	u := m.ui()
 	in := w - 4
 	var rows []string
+	if m.securityOpen {
+		return m.securityCard(h, w)
+	}
+	if m.groupOpen {
+		return m.groupCard(h, w)
+	}
 	title, meta := "Access Server", "PLANS"
-	if m.mode == "Limits" {
+	if m.mode == "Client exit" {
+		return m.exitCard(h, w)
+	}
+	if m.mode == "Renew" {
+		c := m.reserved[m.clientPos]
+		rows = []string{u.bold("Renew | " + c.Name), u.info("Current: " + c.Limits), u.text("Add MiB,days | 1024,30 adds 1 GiB and 30 days"), u.muted("Use 0 for an unchanged field. L sets base limits."), u.muted("Expired terms restart now. Usage is retained.")}
+	} else if m.mode == "" && m.clientDetail && m.clientsOpen && len(m.reserved) > 0 {
+		return m.monitorCard(h, w)
+	} else if m.mode == "Limits" {
 		rows = []string{u.bold("Limits | " + m.reserved[m.clientPos].Name), u.text("Total MiB, KiB/s per direction, UTC expiry"), u.info("1024,256,2027-12-31T23:59Z"), u.text("0 = unlimited | - = no expiry"), u.text("Example: 500,0,-  |  Clear all with Ctrl+U"), u.warning("Counts combined LAN traffic across sessions."), u.muted("Raise the total allowance to renew quota.")}
 	} else if m.mode == "LAN policy" {
 		rows = []string{u.bold("LAN policy | " + m.reserved[m.clientPos].Name), u.text("Comma-separated rules, up to 16"), u.info("192.168.1.10:tcp:443,192.168.1.20:udp:53"), u.text("IP:ping allows echo | IP:* allows all ports"), u.warning("- denies LAN | Ctrl+U then Enter clears policy"), u.warning("Any policy disables shared access for all users."), u.muted("Unassigned users then have no LAN access.")}
 	} else if m.mode == "Start with policies" {
-		rows = []string{u.bold("Start listener on all IPv4 interfaces?"), u.text("Only explicit client rules permit LAN access."), u.warning("Enter starts | Esc cancels")}
+		rows = []string{u.bold("Start listener on all IPv4 interfaces?"), u.text("P controls LAN. E controls public IPv4 and DNS."), u.warning("Internet profiles use 1.1.1.1 for DNS."), u.muted("Enter starts | Esc cancels")}
 	} else if m.mode == "Allowed LAN IPv4" {
 		rows = []string{u.bold("Start " + m.servers[m.serverPos].Protocol + " on all IPv4 interfaces"), u.text("Allow one directly connected LAN host (all ports)."), u.warning("Enter the destination IPv4 to start. Esc cancels.")}
 	} else if m.mode == "Confirm name" {
@@ -266,16 +287,30 @@ func (m model) accessCard(h, w int) []string {
 		rows = []string{u.danger("Remove local record?"), u.bold(name), u.muted("Repeat the name to confirm.")}
 	} else if m.clientsOpen && len(m.servers) > 0 {
 		s := m.servers[m.serverPos]
-		title = "IP reservations"
+		title = "Clients"
 		_, capacity := accessRange(s.Subnet)
-		meta = fmt.Sprintf("%d / %d", len(m.reserved), capacity)
-		rows = []string{u.pair(u.bold(s.Name), u.info(s.Subnet), in), u.muted("A · Reserve an IP   Esc · Servers"), u.divider(in)}
+		connected := 0
+		for _, c := range m.reserved {
+			state := m.clientState(c)
+			if state == "ONLINE" || state == "RECENT" {
+				connected++
+			}
+		}
+		label := "online"
+		if s.Protocol == "WireGuard" {
+			label = "recent"
+		}
+		meta = fmt.Sprintf("%d %s | %d / %d", connected, label, len(m.reserved), capacity)
+		rows = []string{u.pair(u.bold(s.Name), u.info(s.Subnet), in), u.muted("Devices and access policies"), u.divider(in)}
 		if len(m.reserved) == 0 {
 			rows = append(rows, u.muted("No client IPs reserved."))
 		}
-		limit := max(1, h-9)
+		limit := max(1, h-10)
 		for j := max(0, m.clientPos-limit+1); j < len(m.reserved) && len(rows) < limit+3; j++ {
 			c := m.reserved[j]
+			if c.GroupID > 0 {
+				c.Name += " / " + c.GroupName
+			}
 			r := u.pair("  "+c.Name, m.tcpLabel(s, c), in)
 			if j == m.clientPos {
 				r = u.selectRow(u.pair("▸ "+c.Name, m.tcpLabel(s, c), in), in)
@@ -293,20 +328,25 @@ func (m model) accessCard(h, w int) []string {
 				policy = "No LAN"
 			}
 		}
-		rows = append(rows, u.info("P Policy | "+policy))
+		rows = append(rows, u.info("LAN      "+policy))
 		if len(m.reserved) > 0 {
 			c := m.reserved[m.clientPos]
+			rows = append(rows, u.accent("Exit     "+m.selectedExit(c)))
 			limits := c.Limits
 			if limits == "" {
 				limits = "Unlimited"
 			}
 			usage := "R to read usage"
-			if m.onlineID == s.ID {
+			if x, ok := m.book.Clients[c.ID]; ok && m.bookID == s.ID {
+				usage = "Up " + volume(x.Total.Up) + " | Down " + volume(x.Total.Down) + " | Total " + volume(x.Total.Up+x.Total.Down)
+			} else if m.onlineID == s.ID {
 				usage, _ = meterText(m.online, c.ID)
 			}
-			rows = append(rows, u.text("L Limits | "+limits), u.info(usage))
+			rows = append(rows, u.text("Limits   "+limits), u.info(usage))
 		}
-		rows = append(rows, u.warning(hint))
+		if !m.Mouse {
+			rows = append(rows, u.warning(hint))
+		}
 	} else if m.mode != "" {
 		a := m.draftAccess
 		title = "Server plan"
@@ -329,7 +369,7 @@ func (m model) accessCard(h, w int) []string {
 	} else if m.accessError != "" {
 		rows = []string{u.danger(m.accessError)}
 	} else if len(m.servers) == 0 {
-		rows = []string{u.accent("Plan a private access network"), "", u.text("A   Create a server plan"), u.text("    OpenVPN TCP / UDP | WireGuard"), "", u.muted("Reserve client addresses before deployment."), u.muted("No VPN listener will be started.")}
+		rows = []string{u.accent("Plan a private access network"), "", u.accent("  + Create server"), u.text("    OpenVPN TCP / UDP | WireGuard"), "", u.muted("Reserve client addresses before deployment."), u.muted("No VPN listener will be started.")}
 	} else {
 		limit := max(1, h-11)
 		for i := max(0, m.serverPos-limit+1); i < len(m.servers) && len(rows) < limit; i++ {
@@ -352,8 +392,17 @@ func (m model) accessCard(h, w int) []string {
 	return u.card(title, meta, rows, h, w, true)
 }
 func (m model) accessHints() [][2]string {
+	if m.securityOpen {
+		return [][2]string{{"↑↓", "Devices"}, {"U", "Owner"}, {"V", "Audit"}, {"D", "Disconnect"}, {"Esc", "Clients"}}
+	}
+	if m.groupOpen {
+		return m.groupHints()
+	}
+	if m.clientDetail && m.clientsOpen {
+		return [][2]string{{"T", "Day/Month"}, {"Z", "IP"}, {"U", "Renew"}, {"L", "Limits"}, {"R", "Refresh"}, {"Esc", "Back"}}
+	}
 	if m.clientsOpen {
-		return [][2]string{{"L", "Limits"}, {"P", "Policy"}, {"O", "Export"}, {"B", "Block"}, {"A", "Reserve IP"}, {"X", "Release"}, {"R", "Refresh"}, {"Esc", "Servers"}}
+		return [][2]string{{"K", "Security"}, {"F", "Groups"}, {"E", "Exit"}, {"Enter", "Dashboard"}, {"U", "Renew"}, {"L", "Limits"}, {"P", "Policy"}, {"O", "Export"}, {"B", "Block"}, {"A", "Reserve IP"}, {"X", "Release"}, {"R", "Refresh"}, {"Esc", "Servers"}}
 	}
 	return [][2]string{{"S", "Start/Stop"}, {"A", "New"}, {"Enter", "Clients"}, {"E", "Edit"}, {"X", "Delete"}, {"R", "Refresh"}, {"Tab", "Next"}}
 }

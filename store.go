@@ -26,7 +26,7 @@ func openStore(dir string) error {
 		db.Close()
 		return e
 	}
-	return nil
+	return securityInit()
 }
 func openBaseStore(dir string) error {
 	path := filepath.Join(filepath.Dir(dir), "linka.db")

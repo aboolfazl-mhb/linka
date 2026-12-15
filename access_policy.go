@@ -49,7 +49,7 @@ func parseLAN(raw, subnet string) ([]lanGrant, error) {
 }
 func hasPolicies(clients []reservation) bool {
 	for _, c := range clients {
-		if c.Policy != "" {
+		if c.Policy != "" || c.Exit != "" {
 			return true
 		}
 	}
@@ -75,6 +75,9 @@ func (j tcpJob) destinations(c reservation) []string {
 }
 func (j tcpJob) pushes(c reservation) string {
 	var s strings.Builder
+	if c.Exit != "" {
+		s.WriteString("push \"redirect-gateway def1\"\npush \"dhcp-option DNS 1.1.1.1\"\n")
+	}
 	for _, ip := range j.destinations(c) {
 		fmt.Fprintf(&s, "push \"route %s 255.255.255.255\"\n", ip)
 	}
@@ -89,6 +92,7 @@ add rule inet %[1]s incoming iifname "%[1]s" drop
 add chain inet %[1]s transit { type filter hook forward priority -10; policy accept; }
 add chain inet %[1]s lan_nat { type nat hook postrouting priority srcnat; policy accept; }
 `, dev, j.Server.Subnet, gw)
+	s.WriteString(j.internetRules(dev))
 	for _, c := range j.Clients {
 		for _, g := range j.grants(c) {
 			fmt.Fprintf(&s, "add rule inet %s transit iifname %q ip saddr %s ip daddr %s%s accept\n", dev, dev, c.IP, g.host, g.match)

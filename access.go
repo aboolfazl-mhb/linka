@@ -30,7 +30,14 @@ CREATE TABLE IF NOT EXISTS access_reservations(
  name TEXT NOT NULL COLLATE NOCASE,
  ip TEXT NOT NULL, UNIQUE(server,name), UNIQUE(server,ip));
 CREATE TABLE IF NOT EXISTS access_policy(client INTEGER PRIMARY KEY REFERENCES access_reservations(id) ON DELETE CASCADE,rules TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS access_limits(client INTEGER PRIMARY KEY REFERENCES access_reservations(id) ON DELETE CASCADE,spec TEXT NOT NULL);`
+CREATE TABLE IF NOT EXISTS access_limits(client INTEGER PRIMARY KEY REFERENCES access_reservations(id) ON DELETE CASCADE,spec TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS access_groups(
+ id INTEGER PRIMARY KEY AUTOINCREMENT, server INTEGER NOT NULL REFERENCES access_servers(id) ON DELETE CASCADE,
+ name TEXT NOT NULL COLLATE NOCASE, rules TEXT NOT NULL DEFAULT '-', spec TEXT NOT NULL DEFAULT '', UNIQUE(server,name));
+CREATE TABLE IF NOT EXISTS access_memberships(
+ client INTEGER PRIMARY KEY REFERENCES access_reservations(id) ON DELETE CASCADE,
+ gid INTEGER NOT NULL REFERENCES access_groups(id) ON DELETE RESTRICT);
+CREATE TABLE IF NOT EXISTS access_exits(client INTEGER PRIMARY KEY REFERENCES access_reservations(id) ON DELETE CASCADE,selection TEXT NOT NULL);`
 
 type accessServer struct {
 	ID, Rev                int64
@@ -38,8 +45,11 @@ type accessServer struct {
 	Port, Count            int
 }
 type reservation struct {
-	ID                       int64
-	Name, IP, Policy, Limits string
+	devicePolicy
+	GroupID                        int64
+	GroupName, GroupLimits         string
+	ID                             int64
+	Name, IP, Policy, Limits, Exit string
 }
 
 var accessProtocols = []string{"OpenVPN TCP", "OpenVPN UDP", "WireGuard"}
@@ -105,7 +115,7 @@ func accessList(q accessQuery) ([]accessServer, error) {
 	return out, rows.Err()
 }
 func accessClients(q accessQuery, id int64) ([]reservation, error) {
-	rows, e := q.Query("SELECT id,name,ip,coalesce((SELECT rules FROM access_policy WHERE client=access_reservations.id),''),coalesce((SELECT spec FROM access_limits WHERE client=access_reservations.id),'') FROM access_reservations WHERE server=? ORDER BY id", id)
+	rows, e := q.Query("SELECT r.id,r.name,r.ip,coalesce(g.rules,(SELECT rules FROM access_policy WHERE client=r.id),''),coalesce((SELECT spec FROM access_limits WHERE client=r.id),''),coalesce((SELECT selection FROM access_exits WHERE client=r.id),'') ,coalesce(g.id,0),coalesce(g.name,''),coalesce(g.spec,''),coalesce(d.owner,''),coalesce(d.disabled,0),coalesce(d.hours,''),coalesce(h.hours,''),coalesce(o.devices,0),coalesce(o.sessions,0) FROM access_reservations r LEFT JOIN access_memberships m ON m.client=r.id LEFT JOIN access_groups g ON g.id=m.gid AND g.server=r.server LEFT JOIN device_policy d ON d.client=r.id LEFT JOIN group_hours h ON h.gid=g.id LEFT JOIN owner_caps o ON o.server=r.server AND o.owner=d.owner WHERE r.server=? ORDER BY r.id", id)
 	if e != nil {
 		return nil, e
 	}
@@ -113,7 +123,7 @@ func accessClients(q accessQuery, id int64) ([]reservation, error) {
 	var out []reservation
 	for rows.Next() {
 		var c reservation
-		if e = rows.Scan(&c.ID, &c.Name, &c.IP, &c.Policy, &c.Limits); e != nil {
+		if e = rows.Scan(&c.ID, &c.Name, &c.IP, &c.Policy, &c.Limits, &c.Exit, &c.GroupID, &c.GroupName, &c.GroupLimits, &c.Owner, &c.Disabled, &c.Hours, &c.GroupHours, &c.Devices, &c.Sessions); e != nil {
 			return nil, e
 		}
 		out = append(out, c)

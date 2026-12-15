@@ -2,6 +2,7 @@ package main
 
 import (
 	"app/linka/internal/mesh"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,7 +11,11 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"syscall"
 )
+
+//go:embed maintenance.py
+var maintenanceScript string
 
 var validName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$`)
 
@@ -65,7 +70,7 @@ func main() {
 }
 func run(args []string) error {
 	if len(args) > 0 && (args[0] == "--help" || args[0] == "help") {
-		fmt.Println("linka access list | routing list | mesh help | import NAME FILE|LINK|URL|- | sub list/update/interval/rename/delete | speed | compare A B | mini | doctor | notifications | backup FILE | restore FILE | check-update | version | list | connect NAME | disconnect | smart | manual | test [NAME] | history NAME | tun on/off/status | apps [YYYY-MM-DD] | report day/month/year | find TEXT | stats | status | logs")
+		fmt.Println("linka maintenance | linka security | linka access list | routing list | mesh help | import NAME FILE|LINK|URL|- | sub list/update/interval/rename/delete | speed | compare A B | mini | doctor | notifications | backup FILE | restore FILE | check-update | version | list | connect NAME | disconnect | smart | manual | test [NAME] | history NAME | tun on/off/status | apps [YYYY-MM-DD] | report day/month/year | find TEXT | stats | status | logs")
 		return nil
 	}
 	home, err := os.UserHomeDir()
@@ -73,6 +78,31 @@ func run(args []string) error {
 		return err
 	}
 	root := filepath.Join(home, ".config", "linka")
+	if len(args) > 0 && (args[0] == "maintenance" || args[0] == "check-update") {
+		if args[0] == "check-update" {
+			args = []string{"maintenance", "check"}
+		}
+		exe, err := os.Executable()
+		if err != nil {
+			return err
+		}
+		cmd := exec.Command("/usr/bin/python3", append([]string{"-I", "-", exe, version}, args[1:]...)...)
+		cmd.Stdin = strings.NewReader(maintenanceScript)
+		cmd.Stdout = os.Stdout
+		cmd.Stderr = os.Stderr
+		return cmd.Run()
+	}
+	if err := os.MkdirAll(filepath.Dir(root), 0700); err != nil {
+		return err
+	}
+	use, err := os.OpenFile(filepath.Join(filepath.Dir(root), ".linka-use.lock"), os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return err
+	}
+	defer use.Close()
+	if err = syscall.Flock(int(use.Fd()), syscall.LOCK_SH|syscall.LOCK_NB); err != nil {
+		return errors.New("recovery in progress")
+	}
 	if len(args) > 0 && args[0] == "mesh" {
 		return mesh.CLI(root, args[1:])
 	}
@@ -83,6 +113,8 @@ func run(args []string) error {
 	defer db.Close()
 	if len(args) > 0 {
 		switch args[0] {
+		case "security":
+			return securityCLI(args[1:])
 		case "access":
 			return accessCLI(args[1:])
 		case "routing":
@@ -127,7 +159,17 @@ func run(args []string) error {
 				names = append(names, strings.TrimSuffix(f.Name(), ".json"))
 			}
 		}
-		if dashboard(engine, state, profile, names) {
+		var after []string
+		if dashboard(engine, state, profile, names, &after) {
+			if len(after) > 0 {
+				if err := db.Close(); err != nil {
+					return err
+				}
+				if err := use.Close(); err != nil {
+					return err
+				}
+				return run(after)
+			}
 			return nil
 		}
 		fmt.Printf("Linka  v"+version+"  |  VPN & proxy manager\n\n  Engine     %s\n  Service    %s\n  Profile    %s\n  Saved      %d  %s\n\n", engine, state, profile, len(names), strings.Join(names, ", "))

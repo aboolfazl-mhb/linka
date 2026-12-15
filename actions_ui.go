@@ -8,6 +8,7 @@ import (
 )
 
 type actionSheet struct {
+	desktopUI
 	open       bool
 	index      int
 	toolCursor int
@@ -16,6 +17,9 @@ type actionSheet struct {
 type shortcut struct{ key, label string }
 
 func (m model) actions() []shortcut {
+	if m.menuTitle != "" {
+		return m.menuEntries
+	}
 	var a []shortcut
 	add := func(pairs string) {
 		for _, part := range strings.Split(pairs, "|") {
@@ -24,8 +28,30 @@ func (m model) actions() []shortcut {
 		}
 	}
 	if m.page == accessPage {
+		if m.securityOpen {
+			if m.securityEvents {
+				add("V Devices|Esc Clients")
+			} else {
+				add("Up Previous device|Down Next device|U Owner|L Device and session limits|T Device hours|G Group hours|X Enable or disable device|V Audit log|D Disconnect|R Refresh|Esc Clients")
+			}
+			return a
+		}
+		if m.clientsOpen && !m.groupOpen && !m.clientDetail && len(m.reserved) == 0 {
+			add("A Reserve IP|F Groups|K Security|Esc Servers")
+			return a
+		}
+		if !m.clientsOpen && len(m.servers) == 0 {
+			add("A Create server|R Refresh")
+			return a
+		}
 		for _, p := range m.accessHints() {
 			a = append(a, shortcut{p[0], p[1]})
+			if p[0] == "O" {
+				add("D Disconnect")
+				if len(m.servers) > 0 && m.servers[m.serverPos].Protocol == "WireGuard" {
+					add("G Show QR code")
+				}
+			}
 		}
 		return a
 	}
@@ -112,7 +138,7 @@ func (m model) actions() []shortcut {
 	}
 	switch m.page {
 	case 0:
-		add("Enter VPN|M Mesh networks|I IP details|Z Mask IP|U Refresh IP|S Smart mode|V System TUN|H Test connection|W Speed test|Y Traffic insights|N Notifications")
+		add("Enter VPN|D Disconnect|M Mesh networks|I IP details|Z Mask IP|U Refresh IP|S Smart mode|V System TUN|H Test connection|W Speed test|Y Traffic insights|N Notifications")
 	case vpnPage:
 		add("Enter Open category|A Import profile")
 	case v2rayPage, proxyPage, otherPage:
@@ -121,7 +147,7 @@ func (m model) actions() []shortcut {
 		} else {
 			add("Enter Focus profile list")
 		}
-		add("/ Search profiles|R Sort|* Favorites only|T Refresh latency")
+		add("/ Search profiles|R Sort|* Favorites only|T Refresh latency|A Import profile")
 	case 2:
 		add("Enter Import profile")
 	case 3:
@@ -129,9 +155,9 @@ func (m model) actions() []shortcut {
 	case 4:
 		add("N Notifications")
 	case 5:
-		add("Enter Next theme|G Logo|B Animations|M Mouse support|V System TUN")
+		add(":admin Management center|:theme Choose theme|Enter Next theme|G Logo|B Animations|M Mouse support|V System TUN")
 	case 6:
-		add("A Add subscription")
+		add("A Add subscription|Up Previous|Down Next")
 		if len(m.feeds) > 0 {
 			add("Enter View profiles|U Refresh subscription|I Update interval|E Edit URL|N Rename|X Delete")
 		}
@@ -140,7 +166,7 @@ func (m model) actions() []shortcut {
 	return a
 }
 func actionKey(key string) tea.KeyMsg {
-	if t, ok := map[string]tea.KeyType{"Enter": tea.KeyEnter, "Tab": tea.KeyTab, "Esc": tea.KeyEsc, "Ctrl+P": tea.KeyCtrlP}[key]; ok {
+	if t, ok := map[string]tea.KeyType{"Up": tea.KeyUp, "Down": tea.KeyDown, "Left": tea.KeyLeft, "Right": tea.KeyRight, "Space": tea.KeySpace, "Ctrl+U": tea.KeyCtrlU, "Enter": tea.KeyEnter, "Tab": tea.KeyTab, "Esc": tea.KeyEsc, "Ctrl+P": tea.KeyCtrlP}[key]; ok {
 		return tea.KeyMsg{Type: t}
 	}
 	if key == "Shift+J" {
@@ -162,14 +188,34 @@ func (m model) sheetView() string {
 	inner := w - 4
 	var rows []string
 	for i := start; i < min(start+h-2, len(a)); i++ {
+		if m.Mouse || m.menuTitle != "" {
+			label := "  " + a[i].label
+			if i == m.index {
+				rows = append(rows, u.selectRow(u.pair("▸ "+a[i].label, "›", inner), inner))
+			} else {
+				text := u.text(label)
+				if a[i].key == "X" || a[i].key == ":end" {
+					text = u.danger(label)
+				}
+				rows = append(rows, u.pair(text, u.muted("›"), inner))
+			}
+			continue
+		}
 		if i == m.index {
 			rows = append(rows, u.selectRow(u.pair("▸ "+a[i].label, a[i].key, inner), inner))
 		} else {
 			rows = append(rows, u.pair("  "+u.text(a[i].label), u.tag(a[i].key, u.p.Accent), inner))
 		}
 	}
-	lines := u.card("Actions", fmt.Sprintf("%d / %d", m.index+1, len(a)), rows, h, w, true)
+	title := m.menuTitle
+	if title == "" {
+		title = "Actions"
+	}
+	lines := u.card(title, fmt.Sprintf("%d / %d", m.index+1, len(a)), rows, h, w, true)
 	footer := u.keys(w, [2]string{"↑↓", "Move"}, [2]string{"Enter", "Run"}, [2]string{"Esc", "Close"})
+	if m.Mouse {
+		footer = u.accent("  ‹ Close") + "  " + u.muted("Click a row to select")
+	}
 	lines = append(lines, fit(footer, w))
 	pad := strings.Repeat(" ", left)
 	for i := range lines {
@@ -182,14 +228,13 @@ func (m *model) sheetKey(k string) (tea.Model, tea.Cmd) {
 	m.index = min(m.index, len(a)-1)
 	switch k {
 	case "q", "esc", "?", "f1":
-		m.open = false
+		m.closeDesk()
 	case "down", "j":
 		m.index = (m.index + 1) % len(a)
 	case "up", "k":
 		m.index = (m.index + len(a) - 1) % len(a)
 	case "enter":
-		m.open = false
-		return m.Update(actionKey(a[m.index].key))
+		return m.deskRun(a[m.index])
 	}
 	return m, nil
 }
@@ -205,7 +250,7 @@ func (m *model) clickMenu(v tea.MouseMsg) (bool, tea.Cmd) {
 		} else if v.Button == tea.MouseButtonLeft && v.Action == tea.MouseActionPress {
 			w, h, left, start := m.sheetBounds()
 			if v.Y < 1 || v.Y >= h-1 || v.X < left || v.X >= left+w {
-				m.open = false
+				m.closeDesk()
 			} else if i := start + v.Y - 1; i < len(m.actions()) {
 				m.index = i
 				_, cmd := m.sheetKey("enter")

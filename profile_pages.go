@@ -50,6 +50,9 @@ func (m *model) goPage(page int) {
 	}
 	if page == accessPage {
 		m.clientsOpen = false
+		m.clientMonitor = clientMonitor{}
+		m.groupPanel = groupPanel{}
+		m.securityPanel = securityPanel{}
 		m.reloadAccess(0)
 	}
 	m.page = page

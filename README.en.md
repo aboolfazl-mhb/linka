@@ -1,6 +1,6 @@
 ![LINKA network manager](docs/linka.svg)
 
-# LINKA 1.22.0
+# LINKA 1.27.0
 
 [فارسی](README.md) · [CLI](#cli) · [Mesh](MESH.md) · [Traffic Insights](INSIGHTS.md) · [Access Server](#access-server)
 
@@ -93,3 +93,29 @@ OpenVPN TCP, UDP and WireGuard are available. WireGuard uses wireguard-tools and
 Stop the server and press P on a reservation to set up to 16 comma-separated grants, e.g. 192.168.66.2:tcp:8080,192.168.66.3:udp:9001. IP:ping allows echo and IP:* allows all traffic. A single dash denies LAN access. With any policy present, unassigned clients have no LAN access. Ctrl+U then Enter clears a policy. Clearing the last one restores shared-host mode. Gateway ping remains available. Re-export WireGuard after destination changes.
 
 With the listener stopped, select a client and press L. Use total MiB, KiB/s per direction, UTC expiry (e.g. 1024,256,2027-12-31T23:59Z). 0,0,- is unrestricted. R reads usage. The counters cover permitted LAN IP traffic. Rate policing drops excess packets and allows short bursts. Increase the cumulative quota to renew. A background worker checks every two seconds. Limits reside in SQLite and usage snapshots in /var/lib/linka-access per server. Abrupt shutdown may lose usage since the last snapshot.
+
+### Client dashboard
+
+In Access Server, open a server and press Enter on a client. Use Up/Down to select a client, Z to show the observed endpoint, T for daily or monthly totals in UTC, Left/Right to browse and Home to return to today. The meter records the latest login or WireGuard handshake and endpoint IP. It retains the current month and 11 previous months of daily traffic from 1.23 onward. Prior traffic stays in cumulative usage. A private report is available to the owner under /var/lib/linka-reports/. Stop the listener before using U to add MiB and days (1024,30). Zero leaves a field unchanged. Use L for unlimited fields. Restart the listener with S.
+
+### Per-client IPv4 exits
+
+Stop the listener, open Clients and press E. Choose LAN only, Direct, a supported imported profile or an Auto country choice. Auto selects by saved health at startup, using cached country metadata or the profile flag. This is not verification of the actual egress country. Grant LAN destinations explicitly with P whenever Internet exits are enabled. Restart the listener and re-export WireGuard clients. Reconnect OpenVPN clients. Quotas include forwarded Internet traffic. IPv6 and more specific routes may remain local. Clients receive 1.1.1.1 as DNS. Public DNS on port 53 through a profile uses Cloudflare DoH through that profile. Profile exits require a trusted root-owned /usr/local/lib/linka/sing-box with gVisor, setpriv and TUN. Tested on sing-box 1.14.9.
+
+### Access Server groups
+
+Open Clients with Enter, then F. Stop the listener before edits. A creates a group, E renames it and X deletes an empty group after name confirmation. P sets LAN grants (default deny). L sets shared total MiB, aggregate KiB/s per direction and UTC expiry, e.g. `1024,256,2027-12-31T23:59Z`. Use Ctrl+U to replace values. Use `0,0,-` for unlimited service.
+
+Enter opens membership. Mark clients with Space, then Enter to move or X to remove and Enter to confirm. R reloads and clears marks. Esc goes back. Group LAN replaces personal permissions until removal. With any policy, clients without grants lose shared LAN access. Individual exits and limits remain in effect. Past usage stays with the original group. Increase the total to renew. GROUP-QUOTA and GROUP-EXPIRED disconnect the whole group.
+
+### Security and maintenance
+
+Access Server → Clients → K opens Security Center. Each device uses its own reservation and profile. Set the same owner with U, then L for the device/session cap (4,2). T and G set device and group UTC hours (12345 08:00-17:00, Monday=1). Both must allow access. X toggles a device. Stop the server before editing. D disconnects or resets a peer. V shows events. Export with linka security --csv or --json. Sessions are sampled every two seconds. WireGuard counts recent handshakes (180s). Shared copies of a profile do not identify physical devices.
+
+Run ./linka maintenance install for the user binary. Requires Python 3 and python3-cryptography. Run linka maintenance enable with backup, recover or update separately for user timers (02:30, hourly, 04:30 local). Use disable to stop each timer. Run linka maintenance status to inspect. Backup keeps seven encrypted user configuration snapshots with a local key at ~/.local/state/linka-maint. System keys and services are excluded. Close LINKA and stop Access Server before restore. Use linka maintenance list and linka maintenance restore NAME --confirm. Automatic recovery only replaces corrupt databases. Review permissions after recovery.
+
+Use linka maintenance stage VERSION FILE SHA256 for a trusted local tar.gz containing linka, or linka maintenance update to install a staged package or a newer public GitHub release with a matching asset digest. Use linka maintenance rollback --confirm to revert the binary.
+
+### Clickable terminal workspace
+
+Mouse controls start enabled on terminals that forward mouse events. Menu opens navigation and Quit. Actions lists operations for the current selection. Manage opens snapshots, scheduler settings, updates, rollback and security exports. Click a row to select, scroll to browse, and use Confirm or Cancel in forms. In Access Server, choose Clients, then Security or Groups. Click individual members to mark them. Restoring a snapshot closes the panel before replacing settings. Start LINKA again after recovery. Keyboard shortcuts remain available.

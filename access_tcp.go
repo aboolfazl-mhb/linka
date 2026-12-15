@@ -17,6 +17,7 @@ import (
 )
 
 type tcpJob struct {
+	Out           map[string]obj
 	Base          usageBook
 	Token, Device string
 	Action, Host  string
@@ -177,7 +178,7 @@ func (j tcpJob) start(dev string) error {
 	gw, _ := accessRange(a.Subnet)
 	for _, c := range j.Clients {
 		name := fmt.Sprintf("c%d", c.ID)
-		if ovRead(name+".blocked") != "" || c.accessReason(j.Base[c.ID]) != "" {
+		if ovRead(name+".blocked") != "" || c.restriction(time.Now()) != "" || c.effectiveReason(j.Base) != "" {
 			continue
 		}
 		if e := ovWrite("ccd/"+name, "ifconfig-push "+c.IP+" "+mask+"\n"+j.pushes(c)); e != nil {
@@ -204,8 +205,11 @@ client-config-dir /var/lib/linka-access/%[2]s/ccd
 ccd-exclusive
 keepalive 10 60
 management control unix
+status clients.status 2
+status-version 3
 log vpn.log
 `, a.Port, dev, p.Addr(), mask)
+	os.Remove("clients.status")
 	if e := ovWrite("vpn.conf", cfg); e != nil {
 		return e
 	}
@@ -285,6 +289,9 @@ func (j tcpJob) worker() error {
 	}
 	if j.Action == "start" {
 		for _, c := range j.Clients {
+			if _, err := parseLimits(c.GroupLimits); err != nil {
+				return err
+			}
 			if _, err := parseLimits(c.Limits); err != nil {
 				return err
 			}
@@ -300,6 +307,15 @@ func (j tcpJob) worker() error {
 			return e
 		}
 		j.Base = saved.Base
+		ids := map[int64]string{}
+		for _, c := range saved.Clients {
+			ids[c.ID] = c.Exit
+		}
+		for i, c := range j.Clients {
+			if exit, ok := ids[c.ID]; ok {
+				j.Clients[i].Exit = exit
+			}
+		}
 		j.Token = saved.Token
 		if j.Action == "status" || j.Action == "export" || j.Action == "disconnect" {
 			u, err := j.snapshot(dev, true)
@@ -310,8 +326,8 @@ func (j tcpJob) worker() error {
 				j.showUsage(u)
 			} else {
 				for _, c := range j.Clients {
-					if c.ID == j.Client && c.accessReason(u[c.ID]) != "" {
-						return errors.New("client expired or quota exhausted")
+					if c.ID == j.Client && (c.effectiveReason(u) != "" || c.restriction(time.Now()) != "") {
+						return errors.New("device disabled, outside schedule or limit reached")
 					}
 				}
 			}
@@ -326,17 +342,24 @@ func (j tcpJob) worker() error {
 		if _, e := net.InterfaceByName(dev); e == nil {
 			return errors.New("already active")
 		}
+		if err := stopExit(dev); err != nil {
+			return err
+		}
 		if e = j.start(dev); e != nil {
 			return e
 		}
-		if _, err := j.snapshot(dev, true); err != nil {
+		if err := j.startExit(dev); err != nil {
+			e = err
+		} else if _, err := j.snapshot(dev, true); err != nil {
 			e = err
 		} else {
+			j.Out = nil
 			e = j.startMeter()
 		}
 		if e == nil {
 			return nil
 		}
+		stopExit(dev)
 		if j.Server.Protocol == "WireGuard" {
 			ovRun("", "ip", "link", "del", dev)
 		} else {
@@ -346,7 +369,7 @@ func (j tcpJob) worker() error {
 		if _, err := net.InterfaceByName(dev); err != nil {
 			ovRun("", "nft", "delete", "table", "inet", dev)
 		}
-		return fmt.Errorf("meter unavailable: %w", e)
+		return fmt.Errorf("startup failed: %w", e)
 	case "stop":
 		if _, e := net.InterfaceByName(dev); e == nil {
 			if _, e = ovMgmt("signal SIGTERM"); e != nil {

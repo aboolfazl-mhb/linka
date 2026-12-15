@@ -130,6 +130,7 @@ func (m model) ping(i item) string {
 type prefs struct {
 	Theme                     int
 	HideLogo, NoMotion, Mouse bool
+	MouseConfigured           bool
 	Stars                     map[string]bool
 }
 
@@ -389,6 +390,15 @@ func (m *model) action(args ...string) tea.Cmd {
 }
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch v := msg.(type) {
+	case deskResult:
+		m.busy = false
+		m.panel = "Management"
+		m.toolCursor = 0
+		m.lines = nil
+		for _, line := range strings.Split(v.message, "\n") {
+			m.lines = append(m.lines, clean(line))
+		}
+		return m, nil
 	case routeAuth:
 		if v.err != nil {
 			m.routeNotice("Failed · Authorization cancelled")
@@ -526,6 +536,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.identity = v
 		}
 	case sample:
+		if m.page == accessPage && m.clientsOpen {
+			m.refreshClients()
+		}
 		if !m.at.IsZero() {
 			dt := v.at.Sub(m.at).Seconds()
 			if dt > 0 {
@@ -597,6 +610,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 	case tea.MouseMsg:
+		if ok, cmd := m.desktopClick(v); ok {
+			return m, cmd
+		}
 		if ok, cmd := m.clickMenu(v); ok {
 			return m, cmd
 		}
@@ -652,7 +668,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					if m.page == 7 {
 						m.reloadMesh()
 					}
-					m.focus = m.page == vpnPage
+					m.focus = m.page == vpnPage || m.page == routingPage || m.page == accessPage
 				}
 			}
 		}
@@ -824,6 +840,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.notice = time.Time{}
 		if m.mode != "" {
 			switch k {
+			case "ctrl+u":
+				m.input = ""
 			case "esc":
 				m.mode = ""
 			case "backspace":
@@ -938,6 +956,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.savePrefs()
 				return m, nil
 			case "m":
+				m.MouseConfigured = true
 				m.Mouse = !m.Mouse
 				m.savePrefs()
 				if m.Mouse {
@@ -1215,7 +1234,7 @@ func (m model) render(visible *[][2]string) string {
 		}
 	}
 	if len(nav) > len(navOrder) {
-		nav[len(nav)-1] = u.pair(u.muted("  v"+version), u.muted("sing-box"), sideInner)
+		nav[len(nav)-1] = u.pair(u.muted("  v"+version), u.muted("core"), sideInner)
 		if len(nav) > 2 && h >= 20 {
 			nav[len(nav)-2] = u.divider(sideInner)
 		}
@@ -1277,7 +1296,7 @@ func (m model) render(visible *[][2]string) string {
 				modeText += " " + u.muted("·") + " " + u.subtle("Local")
 			}
 			last := m.hist.last(m.active)
-			quality, health := u.muted("—"), u.muted("H to test")
+			quality, health := u.muted("—"), u.muted("Not tested")
 			if !last.At.IsZero() {
 				qBar := u.bar(float64(last.Score)/100.0, 6, u.p.Success)
 				if last.Score < 50 {
@@ -1544,7 +1563,7 @@ func (m model) render(visible *[][2]string) string {
 			if len(m.selected) > 0 {
 				pills = append(pills, u.tag(fmt.Sprintf("◆ %d marked", len(m.selected)), u.p.Secondary))
 			}
-			rightInfo := u.muted("T ping · / search")
+			rightInfo := u.muted("TCP latency")
 			if m.testing {
 				rightInfo = u.info("↻ probing…")
 			}
@@ -1672,7 +1691,7 @@ func (m model) render(visible *[][2]string) string {
 			rows = append(rows, u.pair(mark+nameStr, detail, rowW)+sb)
 		}
 		if len(a) == 0 {
-			rows = append(rows, "", u.muted("  No profiles found · press A to import"))
+			rows = append(rows, "", u.muted("  No profiles found · use Import"))
 		}
 		right = u.card(pages[m.page], cardMeta, rows, h, w-side, m.focus)
 
@@ -1683,7 +1702,7 @@ func (m model) render(visible *[][2]string) string {
 		rows := []string{
 			"",
 			u.accent("Add a VPN, proxy or subscription"),
-			u.muted("Press Enter or A to start the import wizard."),
+			u.muted("Choose Import profile to start."),
 			"",
 			step1,
 			step2,
@@ -1743,6 +1762,9 @@ func (m model) render(visible *[][2]string) string {
 			u.kv("Flag renderer", u.info(m.flags), inner),
 			"",
 			u.muted("Changes are saved automatically to appearance.json"),
+		}
+		if m.Mouse {
+			rows = m.settingsRows(inner)
 		}
 		right = u.card("Appearance & Settings", themes[m.Theme], rows, h, w-side, true)
 		hintPairs = [][2]string{{"Enter", "Next Theme"}, {"G", "Logo"}, {"B", "Motion"}, {"M", "Mouse"}, {"V", "TUN"}, {"Q", "Quit"}}
@@ -1890,7 +1912,11 @@ func (m model) render(visible *[][2]string) string {
 	} else {
 		badges = append(badges, u.pill("○ "+strings.ToUpper(m.state), u.p.Danger))
 	}
-	out = append(out, u.pair(heading, strings.Join(badges, " "), w))
+	if m.Mouse && m.mode == "" {
+		out = append(out, m.topbar(w, badges))
+	} else {
+		out = append(out, u.pair(heading, strings.Join(badges, " "), w))
+	}
 
 	for j, r := range right {
 		if side > 0 && j < len(left) {
@@ -2077,6 +2103,32 @@ func (m model) render(visible *[][2]string) string {
 	if m.mode == "" && m.ops == "" && m.wireError == "" && m.warning == "" && time.Now().Before(m.toastUntil) {
 		noteStyled = u.info(m.toast)
 	}
+	if m.Mouse {
+		buttons, _ := m.bar(false, w, -1)
+		if m.mode != "" {
+			help := map[string]string{"Device hours": "12345 08:00-17:00 UTC", "Group hours": "12345 08:00-17:00 UTC", "Toggle device": "Repeat device name", "Device/session cap": "Devices,sessions · 4,2", "Owner": "Account ID", "Group LAN": "IP:tcp:443", "Source": "Paste link or file path"}[m.mode]
+			if m.msg != "" {
+				buttons = u.pair(buttons, u.danger(ansi.Truncate(m.msg, max(0, w-l.Width(buttons)-1), "…")), w)
+			} else if help != "" && w > l.Width(buttons)+len(help) {
+				buttons = u.pair(buttons, u.info(help), w)
+			}
+		}
+		hintLine = buttons
+		if m.mode == "" && !m.busy && note == "" && m.page != 7 && !profilePage(m.page) {
+			tip := "Select a row  ·  Scroll to browse  ·  Actions shows all options"
+			switch m.page {
+			case 0:
+				tip = "Choose a workspace from the sidebar or open Menu"
+			case 5:
+				tip = "Click a setting to change it  ·  Preferences save automatically"
+			case 2:
+				tip = "Import a link, a local file or a subscription"
+			case 6:
+				tip = "Scroll to change subscription  ·  Actions shows all options"
+			}
+			noteStyled = u.muted(tip)
+		}
+	}
 	out = append(out, fit(noteStyled, w), fit(hintLine, w))
 
 	padX := strings.Repeat(" ", max(1, (m.w-w)/2))
@@ -2085,7 +2137,7 @@ func (m model) render(visible *[][2]string) string {
 	}
 	return strings.Join(out, "\n")
 }
-func dashboard(engine, state, profile string, names []string) bool {
+func dashboard(engine, state, profile string, names []string, after *[]string) bool {
 	if !term.IsTerminal(0) || !term.IsTerminal(1) || os.Getenv("TERM") == "dumb" {
 		return false
 	}
@@ -2099,6 +2151,9 @@ func dashboard(engine, state, profile string, names []string) bool {
 	dir := filepath.Join(home, ".config/linka/profiles")
 	var pref prefs
 	readJSON(file(dir, "appearance"), &pref)
+	if !pref.MouseConfigured {
+		pref.Mouse = true
+	}
 	if pref.Theme < 0 || pref.Theme >= len(themes) {
 		pref.Theme = 0
 	}
@@ -2112,6 +2167,9 @@ func dashboard(engine, state, profile string, names []string) bool {
 	defer app.wireStop()
 	defer app.stopHost()
 	_, err := tea.NewProgram(app, opts...).Run()
+	if err == nil {
+		*after = app.resumeArgs
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 	}

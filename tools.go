@@ -21,7 +21,7 @@ import (
 	"time"
 )
 
-const version = "1.22.0"
+const version = "1.27.0"
 
 type speed struct {
 	ID                    string
@@ -470,6 +470,10 @@ func (m model) panelView() string {
 	}
 
 	var out []string
+	if m.Mouse {
+		header = u.pair(u.bold(title), u.accent("‹ Close"), w)
+		hint = u.muted("Scroll to browse · Click outside to close")
+	}
 	out = append(out, header)
 	out = append(out, card...)
 	out = append(out, "", fit(hint, w))

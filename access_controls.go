@@ -24,6 +24,23 @@ func (m *model) tcpKey(v tea.KeyMsg) (bool, tea.Cmd) {
 	}
 	a := m.servers[m.serverPos]
 	k := strings.ToLower(v.String())
+	if (m.securityOpen || (k == "k" && m.clientsOpen && m.mode == "" && !m.clientDetail)) && !(k == "d" && m.mode == "" && tcpLive(a.ID) && len(m.reserved) > 0 && !m.securityEvents) {
+		if err := m.securityKey(v, a); err != nil {
+			m.msg = err.Error()
+			m.notice = time.Now().Add(6 * time.Second)
+		}
+		return true, nil
+	}
+	if m.groupOpen || (k == "f" && m.mode == "" && m.clientsOpen && !m.clientDetail) {
+		if err := m.groupKey(v, a); err != nil {
+			m.msg = err.Error()
+			m.notice = time.Now().Add(6 * time.Second)
+		}
+		return true, nil
+	}
+	if m.exitKey(v, a) {
+		return true, nil
+	}
 	active := tcpLive(a.ID)
 	fail := func(msg string) (bool, tea.Cmd) {
 		m.msg = "Failed: " + msg
@@ -33,6 +50,9 @@ func (m *model) tcpKey(v tea.KeyMsg) (bool, tea.Cmd) {
 	action := ""
 	host := ""
 	if m.mode == "" {
+		if handled, cmd := m.monitorKey(k, a); handled {
+			return handled, cmd
+		}
 		if active && (k == "x" || k == "e" || k == "a" && m.clientsOpen) {
 			return fail("Stop the listener before editing")
 		}
@@ -51,6 +71,9 @@ func (m *model) tcpKey(v tea.KeyMsg) (bool, tea.Cmd) {
 		case k == "p" && m.clientsOpen && len(m.reserved) > 0:
 			if active {
 				return fail("Stop the listener before editing")
+			}
+			if m.reserved[m.clientPos].GroupID != 0 {
+				return fail("Use F Groups to edit LAN policy")
 			}
 			m.mode = "LAN policy"
 			m.input = m.reserved[m.clientPos].Policy
@@ -119,6 +142,21 @@ func (m *model) tcpKey(v tea.KeyMsg) (bool, tea.Cmd) {
 		}
 		host = strings.TrimSpace(m.input)
 		switch m.mode {
+		case "Renew":
+			c := m.reserved[m.clientPos]
+			spec, err := renewSpec(c.Limits, host, time.Now())
+			if err != nil {
+				return fail(err.Error())
+			}
+			if err = saveLimits(a, c, spec); err != nil {
+				return fail(err.Error())
+			}
+			m.mode = ""
+			m.input = ""
+			m.reloadAccess(a.ID)
+			m.msg = "Renewed | " + spec
+			m.notice = time.Now().Add(5 * time.Second)
+			return true, nil
 		case "Limits":
 			if err := saveLimits(a, m.reserved[m.clientPos], host); err != nil {
 				return fail(err.Error())
@@ -170,6 +208,9 @@ func (m *model) tcpKey(v tea.KeyMsg) (bool, tea.Cmd) {
 		return fail(e.Error())
 	}
 	if action == "start" {
+		if err := job.resolveExits(m.dir); err != nil {
+			return fail(err.Error())
+		}
 		ranges, err := accessUsed(m.dir)
 		if err != nil {
 			return fail(err.Error())
@@ -198,6 +239,9 @@ func (m *model) tcpFinish(v tcpDone) {
 	if v.err != nil {
 		m.msg = "Failed: " + v.err.Error()
 		return
+	}
+	if v.job.Action != "status" && v.job.Action != "usage" {
+		db.Exec("INSERT INTO security_log(event,subject) VALUES(?,?)", fmt.Sprintf("%s server %d", v.job.Action, v.job.Server.ID), v.job.Client)
 	}
 	switch v.job.Action {
 	case "start":
@@ -230,6 +274,9 @@ func (m *model) tcpFinish(v tcpDone) {
 	}
 }
 func (m model) tcpLabel(a accessServer, c reservation) string {
+	if m.bookID == a.ID && m.book.At > 0 {
+		return m.clientState(c) + "  " + c.IP
+	}
 	if _, reason := meterText(m.online, c.ID); m.onlineID == a.ID && reason != "" {
 		return reason + "  " + c.IP
 	}

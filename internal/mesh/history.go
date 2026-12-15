@@ -72,6 +72,9 @@ func events(db *sql.DB, id, day string, n int) ([]Event, error) {
 	return a, rows.Err()
 }
 func Latest(root string, n int) []Event {
+	if _, err := os.Stat(filepath.Join(root, "mesh.db")); err != nil {
+		return nil
+	}
 	db, e := sql.Open("sqlite3", filepath.Join(root, "mesh.db")+"?mode=ro&_busy_timeout=100")
 	if e != nil {
 		return nil

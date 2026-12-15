@@ -205,17 +205,24 @@ func (j tcpJob) wgAccess(dev string) error {
 		}
 		routes = append(routes, host.String()+"/32")
 	}
+	dns := ""
+	for _, c := range j.Clients {
+		if c.ID == j.Client && c.Exit != "" {
+			routes = []string{"0.0.0.0/0"}
+			dns = "DNS = 1.1.1.1\n"
+		}
+	}
 	fmt.Printf(`[Interface]
 PrivateKey = %s
 Address = %s/32
-MTU = 1380
+%sMTU = 1380
 
 [Peer]
 PublicKey = %s
 Endpoint = %s:%d
 AllowedIPs = %s
 PersistentKeepalive = 25
-`, key, ip, server, j.Host, j.Server.Port, strings.Join(routes, ", "))
+`, key, ip, dns, server, j.Host, j.Server.Port, strings.Join(routes, ", "))
 	return nil
 }
 
