@@ -18,6 +18,7 @@ type meshState struct {
 	nets      []mesh.Network
 	pick      int
 	draft     mesh.Network
+	setup     *networkSetup
 	meshError string
 }
 
@@ -47,6 +48,9 @@ func (m *model) meshKey(v tea.KeyMsg) bool {
 			return true
 		}
 		v.Runes = []rune(strings.ToLower(v.String()))
+	}
+	if m.setup != nil {
+		return m.setupKey(v)
 	}
 	if m.rosterKey(v) {
 		return true
@@ -147,9 +151,7 @@ func (m *model) meshKey(v tea.KeyMsg) bool {
 	case "r":
 		m.reloadMesh()
 	case "a":
-		m.draft = mesh.Network{}
-		m.mode = "Mesh name"
-		m.input = ""
+		m.beginSetup()
 	case "s":
 		return true
 	case "e", "x":
@@ -170,6 +172,9 @@ func (m *model) meshKey(v tea.KeyMsg) bool {
 	return true
 }
 func (m model) meshCard(h, w int) []string {
+	if m.setup != nil {
+		return m.setupCard(h, w)
+	}
 	if m.group != "" {
 		return m.rosterCard(h, w)
 	}

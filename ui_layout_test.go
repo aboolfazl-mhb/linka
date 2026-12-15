@@ -28,7 +28,7 @@ func TestTerminalLayouts(t *testing.T) {
 					}
 				}
 			}
-			for i := 0; i < 8; i++ {
+			for i := 0; i <= otherPage; i++ {
 				m.page = i
 				check()
 				m.open = true

@@ -2,6 +2,7 @@ package main
 
 import (
 	"app/linka/internal/mesh"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -20,6 +21,32 @@ func command(name string, args ...string) error {
 	return c.Run()
 }
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == "access-meter" {
+		var j tcpJob
+		if os.Geteuid() != 0 || json.NewDecoder(os.Stdin).Decode(&j) != nil || j.Token == "" || !validName.MatchString(os.Args[2]) {
+			os.Exit(1)
+		}
+		lock, e := os.Open(".")
+		if e != nil {
+			os.Exit(1)
+		}
+		if j.watchMeter(os.Args[2], lock) != nil {
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) == 2 && os.Args[1] == "access-worker" {
+		var j tcpJob
+		e := json.NewDecoder(os.Stdin).Decode(&j)
+		if e == nil {
+			e = j.worker()
+		}
+		if e != nil {
+			fmt.Fprintln(os.Stderr, e)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) == 2 && os.Args[1] == "mesh-worker" {
 		os.Setenv("PATH", "/usr/sbin:/usr/bin")
 		if e := mesh.Worker(); e != nil {
@@ -38,7 +65,7 @@ func main() {
 }
 func run(args []string) error {
 	if len(args) > 0 && (args[0] == "--help" || args[0] == "help") {
-		fmt.Println("linka mesh help | import NAME FILE|LINK|URL|- | sub list/update/interval/rename/delete | speed | compare A B | mini | doctor | notifications | backup FILE | restore FILE | check-update | version | list | connect NAME | disconnect | smart | manual | test [NAME] | history NAME | tun on/off/status | apps [YYYY-MM-DD] | report day/month/year | find TEXT | stats | status | logs")
+		fmt.Println("linka access list | routing list | mesh help | import NAME FILE|LINK|URL|- | sub list/update/interval/rename/delete | speed | compare A B | mini | doctor | notifications | backup FILE | restore FILE | check-update | version | list | connect NAME | disconnect | smart | manual | test [NAME] | history NAME | tun on/off/status | apps [YYYY-MM-DD] | report day/month/year | find TEXT | stats | status | logs")
 		return nil
 	}
 	home, err := os.UserHomeDir()
@@ -56,6 +83,10 @@ func run(args []string) error {
 	defer db.Close()
 	if len(args) > 0 {
 		switch args[0] {
+		case "access":
+			return accessCLI(args[1:])
+		case "routing":
+			return routingCLI(profiles, args[1:])
 		case "apps":
 			return appsCLI(args)
 		case "ingest":
@@ -99,7 +130,7 @@ func run(args []string) error {
 		if dashboard(engine, state, profile, names) {
 			return nil
 		}
-		fmt.Printf("Linka  v1.10.0  |  Proxy manager\n\n  Engine     %s\n  Service    %s\n  Profile    %s\n  Saved      %d  %s\n\n", engine, state, profile, len(names), strings.Join(names, ", "))
+		fmt.Printf("Linka  v"+version+"  |  VPN & proxy manager\n\n  Engine     %s\n  Service    %s\n  Profile    %s\n  Saved      %d  %s\n\n", engine, state, profile, len(names), strings.Join(names, ", "))
 		fmt.Println("  linka mesh help | import NAME FILE|LINK|URL|-     linka list\n  linka connect NAME         linka disconnect\n  linka status               linka logs")
 		return nil
 	}

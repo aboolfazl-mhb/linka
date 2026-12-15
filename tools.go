@@ -21,7 +21,7 @@ import (
 	"time"
 )
 
-const version = "1.10.0"
+const version = "1.22.0"
 
 type speed struct {
 	ID                    string
@@ -251,7 +251,7 @@ type toolsUI struct {
 	working         bool
 }
 
-var commands = []string{"Mesh networks", "Traffic Insights", "Speed test · active", "Compare selected", "Notifications", "Doctor", "Servers", "Subscriptions", "Settings", "Statistics", "Logs", "Dashboard", "Import", "Network identity", "Toggle TUN", "Disconnect"}
+var commands = []string{"Mesh networks", "Traffic Insights", "Speed test · active", "Compare selected", "Notifications", "Doctor", "VPN", "Routing", "Access Server", "Subscriptions", "Settings", "Statistics", "Logs", "Dashboard", "Import", "Network identity", "Toggle TUN", "Disconnect"}
 
 func (m model) choices() []string {
 	var a []string
@@ -279,7 +279,7 @@ func (m *model) tool(name string) tea.Cmd {
 		return nil
 	}
 	if name == "Compare selected" && len(m.selected) < 2 {
-		m.lines = []string{"Servers · mark 2–5 with X, then C"}
+		m.lines = []string{"VPN / Proxies · mark 2–5 with X, then C"}
 		return nil
 	}
 	if m.working {
@@ -331,8 +331,8 @@ func (m *model) panelKey(v tea.KeyMsg) tea.Cmd {
 		name := list[max(0, min(m.toolCursor, len(list)-1))]
 		m.panel = ""
 		m.focus = false
-		if page, ok := map[string]int{"Dashboard": 0, "Servers": 1, "Import": 2, "Statistics": 3, "Logs": 4, "Settings": 5, "Subscriptions": 6, "Mesh networks": 7}[name]; ok {
-			m.page = page
+		if page, ok := map[string]int{"Dashboard": 0, "VPN": vpnPage, "Routing": routingPage, "Access Server": accessPage, "Import": 2, "Statistics": 3, "Logs": 4, "Settings": 5, "Subscriptions": 6, "Mesh networks": 7}[name]; ok {
+			m.goPage(page)
 			if page == 7 {
 				m.reloadMesh()
 			}
@@ -380,7 +380,7 @@ func (m model) panelView() string {
 		"Compare selected": "C",
 		"Notifications":    "N",
 		"Doctor":           "CLI",
-		"Servers":          "Enter",
+		"VPN":              "Enter",
 		"Subscriptions":    "P",
 		"Logs":             "L",
 		"Import":           "A",

@@ -24,6 +24,8 @@ import (
 
 type item struct{ name, kind, addr, title string }
 type sample struct {
+	routes                     []routeView
+	proxies                    proxyCache
 	latest                     []mesh.Event
 	tun                        bool
 	metrics                    metrics
@@ -38,6 +40,7 @@ type sample struct {
 type result string
 type frame time.Time
 type measurements map[string]string
+type proxySaveError struct{ results measurements }
 
 func probe(addr string) string {
 	start := time.Now()
@@ -56,12 +59,24 @@ func probe(addr string) string {
 	}
 	return fmt.Sprintf("%d ms", elapsed.Round(time.Millisecond).Milliseconds())
 }
-func (m *model) measure() tea.Cmd {
+func (m *model) measure() tea.Cmd { return m.measureProfiles(false) }
+func (m *model) measureProfiles(manual bool) tea.Cmd {
 	if m.testing {
 		return nil
 	}
 	targets := map[string]bool{}
+	proxies := map[string]bool{}
+	dir := m.dir
 	for _, i := range m.items {
+		if manual && profilePage(m.page) && i.category() != m.page {
+			continue
+		}
+		if i.category() == proxyPage && i.addr != "" {
+			if !manual && m.proxies[i.addr].Ping != "" {
+				continue
+			}
+			proxies[i.addr] = true
+		}
 		if i.addr != "" {
 			targets[i.addr] = true
 		}
@@ -93,12 +108,18 @@ func (m *model) measure() tea.Cmd {
 			}()
 		}
 		wg.Wait()
+		if err := saveProxyResults(dir, proxies, results); err != nil {
+			return proxySaveError{results}
+		}
 		return results
 	}
 }
 func (m model) ping(i item) string {
 	if i.addr == "" {
 		return "—"
+	}
+	if i.category() == proxyPage && m.proxies[i.addr].Ping != "" {
+		return m.proxies[i.addr].Ping
 	}
 	if r := m.times[i.addr]; r != "" {
 		return r
@@ -129,17 +150,21 @@ func animate() tea.Cmd {
 }
 
 type model struct {
+	accessPanel
+	routingUI
 	meshState
 	toolsUI
 	identity                  identity
 	checking, showIP, details bool
 
-	frameNo int
-	notice  time.Time
+	categoryPage int
+	frameNo      int
+	notice       time.Time
 	prefs
-	subpos  int
-	starred bool
-	pending string
+	subpos   int
+	starred  bool
+	pending  string
+	imported string
 
 	flags   string
 	ranked  bool
@@ -162,7 +187,7 @@ func clean(s string) string {
 		return r
 	}, s)
 }
-func read(dir string, logs bool) tea.Cmd {
+func read(dir string, logs bool, routing ...bool) tea.Cmd {
 	return func() tea.Msg {
 		s := sample{state: "unknown", active: "—", since: "—", at: time.Now()}
 		out, _ := exec.Command("systemctl", "--user", "show", "linka.service", "-p", "ActiveState,MainPID,ActiveEnterTimestampMonotonic").Output()
@@ -192,8 +217,10 @@ func read(dir string, logs bool) tea.Cmd {
 			s.since = "—"
 			s.active = "—"
 		}
+		s.routes = routeViews(len(routing) > 0 && routing[0])
 		cat := catalogFor(dir)
 		s.feeds = cat.list(dir)
+		s.proxies = loadProxyCache(dir)
 		files, _ := os.ReadDir(dir)
 		for _, f := range files {
 			n := strings.TrimSuffix(f.Name(), ".json")
@@ -206,8 +233,8 @@ func read(dir string, logs bool) tea.Cmd {
 			b, _ := os.ReadFile(filepath.Join(dir, f.Name()))
 			var cfg struct {
 				Outbounds []struct {
-					Type, Server, Network string
-					Port                  int `json:"server_port"`
+					Type, Server, Network, Version string
+					Port                           int `json:"server_port"`
 				}
 			}
 			addr := ""
@@ -216,6 +243,9 @@ func read(dir string, logs bool) tea.Cmd {
 			if len(cfg.Outbounds) > 0 {
 				o := cfg.Outbounds[0]
 				kind = strings.ToUpper(clean(o.Type))
+				if o.Type == "socks" && o.Version == "5" {
+					kind = "SOCKS5"
+				}
 				switch o.Type {
 				case "vless", "vmess", "trojan", "shadowsocks", "socks", "http", "anytls", "ssh", "shadowtls":
 					if o.Server != "" && o.Port > 0 && o.Port <= 65535 && o.Network != "udp" {
@@ -223,7 +253,11 @@ func read(dir string, logs bool) tea.Cmd {
 					}
 				}
 			}
-			s.items = append(s.items, item{n, kind, addr, titleFor(dir, n)})
+			it := item{n, kind, addr, titleFor(dir, n)}
+			if it.category() == proxyPage {
+				it.title = s.proxies[addr].label(it.title)
+			}
+			s.items = append(s.items, it)
 		}
 		s.metrics = getMetrics(dir)
 		s.rx = s.metrics.Total.Down
@@ -299,6 +333,9 @@ func (m model) colored(p string) string {
 }
 func (m model) visible() (a []item) {
 	for _, i := range m.items {
+		if profilePage(m.page) && i.category() != m.page {
+			continue
+		}
 		code, _ := country(i.title)
 		if m.starred && !m.Stars[i.name] {
 			continue
@@ -352,6 +389,12 @@ func (m *model) action(args ...string) tea.Cmd {
 }
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch v := msg.(type) {
+	case routeAuth:
+		if v.err != nil {
+			m.routeNotice("Failed · Authorization cancelled")
+			return m, nil
+		}
+		return m, m.routeAction(v.op, v.id)
 	case relayEvent:
 		return m, m.hostEvent(v)
 	case usageResult:
@@ -403,6 +446,22 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.wireError = "Invitation cancelled or failed"
 		}
 		return m, nil
+	case qrTimeout:
+		if !time.Time(v).Before(m.qrUntil) {
+			m.qrView = ""
+		}
+		return m, nil
+	case tcpReady:
+		return m, func() tea.Msg {
+			if v.err != nil {
+				return tcpDone{v.job, "", v.err}
+			}
+			result, e := v.job.invoke()
+			return tcpDone{v.job, result, e}
+		}
+	case tcpDone:
+		m.tcpFinish(v)
+		return m, nil
 	case wireReady:
 		return m, m.wireStart(v)
 	case wireExit:
@@ -429,9 +488,20 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.w = v.Width
 		m.h = v.Height
+	case proxySaveError:
+		m.msg = "Proxy info could not be saved"
+		m.notice = time.Now().Add(6 * time.Second)
+		m.testing = false
+		m.times = v.results
 	case measurements:
 		before := m.visible()
-		m.times = v
+		if m.times == nil {
+			m.times = measurements{}
+		}
+		for addr, ping := range v {
+			m.times[addr] = ping
+		}
+		m.proxies = loadProxyCache(m.dir)
 		if m.ranked && m.pos < len(before) {
 			for j, it := range m.visible() {
 				if it.name == before[m.pos].name {
@@ -481,6 +551,24 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 		m.sample = v
+		if m.imported != "" {
+			key := m.imported
+			for _, f := range v.feeds {
+				if f.Key == key && len(f.IDs) > 0 {
+					key = f.IDs[0]
+					break
+				}
+			}
+			for _, it := range v.items {
+				if it.name == key {
+					m.goPage(it.category())
+					m.focus = true
+					m.filter = m.imported
+					break
+				}
+			}
+			m.imported = ""
+		}
 		if m.panel == "Traffic Insights" {
 			m.lines = appRows("")
 			m.toolCursor = max(0, min(m.toolCursor, len(m.lines)-1))
@@ -492,7 +580,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, tea.Batch(cmd, m.checkIP(false), tea.Tick(time.Second, func(t time.Time) tea.Msg { return frame(t) }))
 	case frame:
-		return m, read(m.dir, m.page == 4)
+		return m, read(m.dir, m.page == 4, m.page == routingPage)
 	case pulse:
 		m.frameNo++
 		if !m.NoMotion && (m.busy || m.frameNo < 7) {
@@ -504,11 +592,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.busy = false
 		m.msg = string(v)
 		if strings.HasPrefix(m.msg, "Imported ") {
-			m.page = 1
-			m.focus = true
-			m.starred = false
-			m.filter = m.name
-			m.pos = 0
+			if fields := strings.Fields(m.msg); len(fields) > 1 && validName.MatchString(fields[1]) {
+				m.imported = fields[1]
+			}
 		}
 	case tea.MouseMsg:
 		if ok, cmd := m.clickMenu(v); ok {
@@ -536,28 +622,45 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			padX := max(1, (m.w-w)/2)
+			if m.page == vpnPage && v.Button == tea.MouseButtonLeft && v.Y >= 2 {
+				left := padX
+				if w >= 66 {
+					left += 22
+				}
+				if v.X >= left && v.X < padX+w {
+					rh := categoryHeight(min(28, m.h-4))
+					if rh == 1 || (v.Y-2)%rh < 2 {
+						m.openCategory((v.Y - 2) / rh)
+					}
+					return m, nil
+				}
+			}
 			if v.Button == tea.MouseButtonLeft && w >= 66 && v.X >= padX && v.X < padX+21 {
 				offset := 0
 				if !m.HideLogo && m.page == 0 && w >= 46 && m.h >= 30 {
 					offset = 6
 				}
 				idx := v.Y - offset - 2
-				if min(28, m.h-4-offset) >= 20 {
+				if min(28, m.h-4-offset) >= 25 {
 					if idx%2 != 1 {
 						return m, nil
 					}
 					idx = (idx - 1) / 2
 				}
-				if idx >= 0 && idx < 8 {
-					m.page = idx
-					if idx == 7 {
+				if idx >= 0 && idx < len(navOrder) {
+					m.goPage(navOrder[idx])
+					if m.page == 7 {
 						m.reloadMesh()
 					}
-					m.focus = false
+					m.focus = m.page == vpnPage
 				}
 			}
 		}
 	case tea.KeyMsg:
+		if m.qrView != "" {
+			m.qrView = ""
+			return m, nil
+		}
 		k := v.String()
 		if k == "ctrl+c" {
 			return m, tea.Quit
@@ -596,6 +699,19 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.panel != "" {
 			return m, m.panelKey(v)
+		}
+		if m.page == accessPage {
+			if ok, cmd := m.tcpKey(v); ok {
+				return m, cmd
+			}
+		}
+		if m.page == accessPage && m.accessKey(v) {
+			return m, nil
+		}
+		if m.page == routingPage {
+			if ok, cmd := m.routingKey(v); ok {
+				return m, cmd
+			}
 		}
 		if m.wireID != "" {
 			return m, m.wireKey(v)
@@ -686,7 +802,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					return m, m.tool("Notifications")
 				}
 			case "x":
-				if m.page == 1 {
+				if profilePage(m.page) {
 					a := m.visible()
 					if m.pos < len(a) {
 						id := a[m.pos].name
@@ -793,7 +909,16 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					m.input = ""
 					return m, nil
 				case "enter":
-					m.page = 1
+					target := v2rayPage
+					if len(f.IDs) > 0 {
+						for _, it := range m.items {
+							if it.name == f.IDs[0] {
+								target = it.category()
+								break
+							}
+						}
+					}
+					m.goPage(target)
 					m.filter = f.Key + "-"
 					m.starred = false
 					m.focus = true
@@ -823,14 +948,16 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		switch k {
 		case "f":
-			if m.page == 1 && m.pos < len(a) {
+			if profilePage(m.page) && m.pos < len(a) {
 				id := a[m.pos].name
 				m.Stars[id] = !m.Stars[id]
 				m.savePrefs()
 				m.pos = min(m.pos, max(0, len(m.visible())-1))
 			}
 		case "*":
-			m.page = 1
+			if !profilePage(m.page) {
+				m.openCategory(m.categoryIndex())
+			}
 			m.focus = true
 			m.starred = !m.starred
 			m.pos = 0
@@ -845,18 +972,27 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if k == "up" || k == "k" || k == "shift+tab" {
 				step = -1
 			}
-			if m.focus && k != "tab" && k != "shift+tab" {
+			if m.page == vpnPage && m.focus && k != "tab" && k != "shift+tab" {
+				ids := m.categories()
+				m.categoryPage = ids[(m.categoryIndex()+step+len(ids))%len(ids)]
+			} else if m.focus && k != "tab" && k != "shift+tab" {
 				m.pos = max(0, min(len(a)-1, m.pos+step))
 			} else {
 				m.focus = false
-				m.page = (m.page + step + 8) % 8
+				m.goPage(navOrder[(navIndex(m.page)+step+len(navOrder))%len(navOrder)])
 				if m.page == 7 {
 					m.reloadMesh()
 				}
 			}
 		case "left", "esc":
 			m.details = false
-			if m.focus {
+			if profilePage(m.page) {
+				m.goPage(vpnPage)
+				m.focus = true
+			} else if m.page == vpnPage {
+				m.page = 0
+				m.focus = false
+			} else if m.focus {
 				m.focus = false
 			} else {
 				m.page = 0
@@ -877,16 +1013,22 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.pos = 0
 
 		case "t":
-			return m, m.measure()
+			return m, m.measureProfiles(true)
 		case "l":
 			m.page = 4
 			m.focus = false
 		case "right", "enter", " ":
 			switch m.page {
 			case 0:
-				m.page = 1
+				m.goPage(vpnPage)
 				m.focus = true
-			case 1:
+			case vpnPage:
+				if !m.focus {
+					m.focus = true
+				} else {
+					m.openCategory(m.categoryIndex())
+				}
+			case v2rayPage, proxyPage, otherPage:
 				if !m.focus || k == "right" {
 					m.focus = true
 					break
@@ -908,8 +1050,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "/":
 			m.focus = true
 			m.mode = "Search"
+			if !profilePage(m.page) {
+				m.openCategory(m.categoryIndex())
+			}
 			m.input = m.filter
-			m.page = 1
 		case "a":
 			m.page = 2
 			m.focus = false
@@ -927,7 +1071,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, m.action("smart")
 		case "h":
 			id := m.active
-			if m.page == 1 && m.pos < len(a) {
+			if profilePage(m.page) && m.pos < len(a) {
 				id = a[m.pos].name
 			}
 			if validName.MatchString(id) {
@@ -985,7 +1129,12 @@ func volume(x int64) string {
 	}
 	return fmt.Sprintf("%.1f %s", f, u)
 }
-func (m model) View() string { return m.render(nil) }
+func (m model) View() string {
+	if m.qrView != "" && time.Now().Before(m.qrUntil) {
+		return m.qrView
+	}
+	return m.render(nil)
+}
 func (m model) render(visible *[][2]string) string {
 	if m.ops == "Relay" && m.reveal > 0 && m.tickets[1] != "" && m.w >= 34 && m.h >= 15 {
 		u := m.ui()
@@ -1007,8 +1156,8 @@ func (m model) render(visible *[][2]string) string {
 	if m.panel != "" {
 		return m.panelView()
 	}
-	pages := []string{"Dashboard", "Servers", "Import", "Statistics", "Logs", "Settings", "Subscriptions", "Mesh"}
-	navIcons := []string{"◈", "◇", "+", "◔", "≡", "⚙", "↻", "◎"}
+	pages := []string{"Dashboard", "VPN", "Import", "Statistics", "Logs", "Settings", "Subscriptions", "Mesh", "VPN › Proxies", "VPN › V2Ray", "VPN › Other", "Routing", "Access Server"}
+	navIcons := []string{"◈", "◇", "+", "◔", "≡", "⚙", "↻", "◎", "⇄", "", "", "⇆", "◆"}
 	w := min(124, m.w-2)
 	var logo []string
 	if !m.HideLogo && m.page == 0 && w >= 46 && m.h >= 30 {
@@ -1036,31 +1185,36 @@ func (m model) render(visible *[][2]string) string {
 	// Navigation sidebar
 	nav := make([]string, max(0, h-2))
 	sideInner := sideW - 4
-	for j, name := range pages {
-		idx := j
-		if h >= 20 {
-			idx = j*2 + 1
+	counts := map[int]int{}
+	for _, it := range m.items {
+		counts[it.category()]++
+	}
+	for n, j := range navOrder {
+		name := pages[j]
+		idx := n
+		if h >= 25 {
+			idx = n*2 + 1
 		}
 		if idx >= len(nav) {
 			continue
 		}
 		label := navIcons[j] + " " + name
-		if j == 1 && len(m.items) > 0 && sideInner >= 15 {
+		if j == vpnPage && sideInner >= 15 {
 			cnt := fmt.Sprint(len(m.items))
-			if m.page == j {
+			if navOrder[navIndex(m.page)] == j {
 				nav[idx] = u.selectRow(u.pair("▌ "+label, cnt, sideInner), sideInner)
 			} else {
 				nav[idx] = u.pair("  "+u.muted(navIcons[j])+" "+u.subtle(name), u.muted(cnt), sideInner)
 			}
 			continue
 		}
-		if m.page == j {
+		if navOrder[navIndex(m.page)] == j {
 			nav[idx] = u.selectRow("▌ "+label, sideInner)
 		} else {
 			nav[idx] = "  " + u.muted(navIcons[j]) + " " + u.subtle(name)
 		}
 	}
-	if len(nav) > 1 {
+	if len(nav) > len(navOrder) {
 		nav[len(nav)-1] = u.pair(u.muted("  v"+version), u.muted("sing-box"), sideInner)
 		if len(nav) > 2 && h >= 20 {
 			nav[len(nav)-2] = u.divider(sideInner)
@@ -1246,7 +1400,7 @@ func (m model) render(visible *[][2]string) string {
 				}
 				grpBody := []string{
 					u.kv("Group", u.accent(groupPrefix), rIn),
-					u.kv("Servers", u.bold(fmt.Sprintf("%d", gCount))+u.muted(" profiles"), rIn),
+					u.kv("Profiles", u.bold(fmt.Sprintf("%d", gCount))+u.muted(" profiles"), rIn),
 					u.kv("HTTPS pass", u.text(fmt.Sprintf("%d/%d", gPassed, gTested))+" "+u.bar(passRatio, max(4, min(8, rIn-18)), barCol), rIn),
 					u.kv("Monitor", smartSt, rIn),
 					u.kv("Tunnel", tunSt, rIn),
@@ -1272,7 +1426,7 @@ func (m model) render(visible *[][2]string) string {
 		}
 		var group []string
 		if m.page == 0 && !bentoSplit && n >= 9 {
-			group = u.card("Profile group", fmt.Sprintf("%d servers", gCount), []string{
+			group = u.card("Profile group", fmt.Sprintf("%d profiles", gCount), []string{
 				u.kv("Group", u.bold(groupPrefix), inner),
 				u.kv("HTTPS tests", u.text(fmt.Sprintf("%d/%d passed", gPassed, gTested)), inner),
 			}, 4, mainW, false)
@@ -1336,7 +1490,28 @@ func (m model) render(visible *[][2]string) string {
 		}
 		right = append(right, group...)
 
-	case 1:
+	case vpnPage:
+		ids := m.categories()
+		var rows []string
+		for j, id := range ids {
+			label := []string{"V2Ray", "Proxies", "Other"}[j]
+			detail := []string{"VLESS · VMess · Trojan · Shadowsocks", "HTTP · HTTPS · SOCKS", "Direct · other protocols"}[j]
+			count := fmt.Sprint(counts[id]) + "  ›"
+			row := u.pair("  "+u.bold(label), u.info(count), inner)
+			if m.focus && j == m.categoryIndex() {
+				row = u.selectRow(u.pair("▌ "+label, count, inner), inner)
+			}
+			rows = append(rows, row)
+			if categoryHeight(h) == 3 {
+				rows = append(rows, u.muted("  "+detail), "")
+			}
+		}
+		right = u.card("VPN", fmt.Sprintf("%d profiles", len(m.items)), rows, h, w-side, m.focus)
+		hintPairs = [][2]string{{"↑↓", "Category"}, {"Enter", "Open"}, {"A", "Import"}, {"Tab", "Next page"}, {"Esc", "Back"}}
+		if !m.focus {
+			hintPairs = [][2]string{{"Enter", "Choose category"}, {"↑↓", "Navigate"}, {"A", "Import"}}
+		}
+	case v2rayPage, proxyPage, otherPage:
 		a := m.visible()
 		heading := "Profile"
 		cardMeta := fmt.Sprintf("%d", len(a))
@@ -1358,7 +1533,7 @@ func (m model) render(visible *[][2]string) string {
 			if m.starred {
 				pills = append(pills, u.tag("★ STARS", u.p.Warning))
 			} else {
-				pills = append(pills, u.tag(fmt.Sprintf("ALL %d", len(m.items)), u.p.Accent))
+				pills = append(pills, u.tag(fmt.Sprintf("ALL %d", counts[m.page]), u.p.Accent))
 			}
 			if m.ranked {
 				pills = append(pills, u.tag("PING ↑", u.p.Info))
@@ -1401,7 +1576,7 @@ func (m model) render(visible *[][2]string) string {
 			headerLines++
 		}
 		if m.focus {
-			hintPairs = [][2]string{{"Enter", "Toggle"}, {"/", "Search"}, {"R", "Sort"}, {"F", "Star"}, {"H", "Test"}, {"X", "Mark"}, {"C", "Compare"}}
+			hintPairs = [][2]string{{"Enter", "Toggle"}, {"/", "Search"}, {"R", "Sort"}, {"F", "Star"}, {"T", "Ping"}, {"H", "Test"}, {"X", "Mark"}, {"C", "Compare"}}
 		} else {
 			hintPairs = [][2]string{{"Enter", "Focus"}, {"/", "Search"}, {"R", "Sort"}, {"*", "Stars"}, {"T", "Ping"}, {"Q", "Quit"}}
 		}
@@ -1499,7 +1674,7 @@ func (m model) render(visible *[][2]string) string {
 		if len(a) == 0 {
 			rows = append(rows, "", u.muted("  No profiles found · press A to import"))
 		}
-		right = u.card("Servers", cardMeta, rows, h, w-side, m.focus)
+		right = u.card(pages[m.page], cardMeta, rows, h, w-side, m.focus)
 
 	case 2:
 		step1 := u.pill("1", u.p.Accent) + "  " + u.bold("Name or group prefix")
@@ -1507,7 +1682,7 @@ func (m model) render(visible *[][2]string) string {
 		protos := u.pill("VLESS", u.p.Info) + " " + u.pill("VMess", u.p.Secondary) + " " + u.pill("Trojan", u.p.Success) + " " + u.pill("SS", u.p.Warning)
 		rows := []string{
 			"",
-			u.accent("Add a server or subscription"),
+			u.accent("Add a VPN, proxy or subscription"),
 			u.muted("Press Enter or A to start the import wizard."),
 			"",
 			step1,
@@ -1516,6 +1691,8 @@ func (m model) render(visible *[][2]string) string {
 			u.divider(inner),
 			"",
 			u.kv("Protocols", protos, inner),
+			u.kv("Proxies", u.info("HTTP / SOCKS5 · host:port:user:pass"), inner),
+			u.kv("Webshare", u.muted("Paste URL for HTTP or prefix with socks5+"), inner),
 			u.kv("Local proxy", u.info("127.0.0.1:17890")+" "+u.muted("(HTTP / SOCKS)"), inner),
 		}
 		right = u.card("Import", "wizard", rows, h, w-side, true)
@@ -1570,6 +1747,15 @@ func (m model) render(visible *[][2]string) string {
 		right = u.card("Appearance & Settings", themes[m.Theme], rows, h, w-side, true)
 		hintPairs = [][2]string{{"Enter", "Next Theme"}, {"G", "Logo"}, {"B", "Motion"}, {"M", "Mouse"}, {"V", "TUN"}, {"Q", "Quit"}}
 
+	case accessPage:
+		right = m.accessCard(h, w-side)
+		hintPairs = m.accessHints()
+	case routingPage:
+		right = m.routingCard(h, w-side)
+		hintPairs = [][2]string{{"A", "Add"}, {"B", "All"}, {"E", "IP"}, {"S", "On/Off"}, {"U", "User"}, {"P", "App"}, {"L", "Launch"}, {"G", "Mesh"}, {"H", "Exit IP"}, {"X", "Remove"}}
+		if m.choose {
+			hintPairs = [][2]string{{"↑↓", "Select"}, {"Enter", "Assign IP"}, {"Esc", "Back"}}
+		}
 	case 7:
 		right = m.meshCard(h, w-side)
 		hintPairs = [][2]string{{"A", "New"}, {"E", "Edit"}, {"X", "Delete"}, {"R", "Reload"}, {"Tab", "Next"}}
@@ -1606,7 +1792,7 @@ func (m model) render(visible *[][2]string) string {
 			rows = []string{
 				u.pair(u.accent(f.Name), u.muted(f.Key), inner),
 				u.divider(inner),
-				u.kv("Servers", u.bold(fmt.Sprint(len(f.IDs))), inner),
+				u.kv("Profiles", u.bold(fmt.Sprint(len(f.IDs))), inner),
 			}
 			if f.Updated.IsZero() {
 				rows = append(rows, "", u.warning("▲ Legacy group · press E to link URL"))
@@ -1632,7 +1818,7 @@ func (m model) render(visible *[][2]string) string {
 				}
 			}
 			rows = append(rows, "",
-				u.keys(inner, [2]string{"↑↓", "Groups"}, [2]string{"Enter", "Servers"}, [2]string{"U", "Update"}),
+				u.keys(inner, [2]string{"↑↓", "Groups"}, [2]string{"Enter", "Profiles"}, [2]string{"U", "Update"}),
 				u.keys(inner, [2]string{"I", "Hours"}, [2]string{"E", "URL"}, [2]string{"N", "Rename"}, [2]string{"X", "Delete"}),
 			)
 		}
@@ -1682,7 +1868,12 @@ func (m model) render(visible *[][2]string) string {
 		}
 		badges = append(badges, u.pill(activeLatency, latColor))
 	}
-	if m.page == 7 {
+	if m.page == accessPage {
+		badges = []string{u.pill("OFFLINE", u.p.Warning)}
+		if len(m.servers) > 0 && tcpLive(m.servers[m.serverPos].ID) {
+			badges = []string{u.pill("LISTENING", u.p.Warning)}
+		}
+	} else if m.page == 7 {
 		heading = u.accent("◈ ") + u.bold(m.meshPath())
 		badges = nil
 		if m.server != nil {
@@ -1728,10 +1919,16 @@ func (m model) render(visible *[][2]string) string {
 			noteStyled = u.success("✓ " + note)
 		}
 	}
-	if m.page == 1 && m.focus && noteStyled == "" {
+	if profilePage(m.page) && m.focus && noteStyled == "" {
 		if a := m.visible(); m.pos < len(a) {
 			noteStyled = u.accent("▸ ") + u.bold(a[m.pos].name) + u.muted("  ·  ") + u.subtle(m.title(a[m.pos].title))
 		}
+	}
+	if noteStyled == "" && m.page == accessPage {
+		noteStyled = u.muted("OpenVPN / WireGuard | S start/stop | R refresh")
+	}
+	if noteStyled == "" && m.page == routingPage {
+		noteStyled = u.muted("Enter Focus · App before user · Stop before editing")
 	}
 	if noteStyled == "" && m.page == 0 {
 		if m.smart {
@@ -1744,7 +1941,11 @@ func (m model) render(visible *[][2]string) string {
 		if m.testing {
 			noteStyled = u.info("↻ Testing TCP latency…")
 		} else {
-			noteStyled = u.muted("T Test TCP ping   ·   Auto refresh 60s")
+			if m.page == proxyPage {
+				noteStyled = u.muted("T Refresh saved TCP ping · GeoIP by DB-IP")
+			} else {
+				noteStyled = u.muted("T Test TCP ping   ·   Auto refresh 60s")
+			}
 		}
 	}
 
@@ -1822,6 +2023,34 @@ func (m model) render(visible *[][2]string) string {
 		}
 	}
 
+	if m.page == accessPage && m.mode != "" && m.msg == "" {
+		label := "Next"
+		if m.mode == "Listen port" || m.mode == "Reserve client" {
+			label = "Save"
+		}
+		hintLine = u.keys(w, [2]string{"Enter", label}, [2]string{"Ctrl+U", "Clear"}, [2]string{"Esc", "Cancel"})
+		if m.mode == "Protocol" {
+			hintLine = u.keys(w, [2]string{"←→", "Protocol"}, [2]string{"Enter", "Next"}, [2]string{"Esc", "Cancel"})
+		}
+	}
+	if m.page == routingPage && m.mode != "" && m.msg == "" {
+		hint := "Enter Save · Ctrl+U Clear · - Remove rule"
+		switch m.mode {
+		case "Virtual IP", "Change IP":
+			hint = "Enter Assign · Ctrl+U Change address · Esc Cancel"
+		case "Mesh peer":
+			hint = "Peer IPv4 · Check Mesh access before starting · - Clear"
+		case "Type REMOVE":
+			hint = "Remove mapping only · Esc Cancel"
+		}
+		hintLine = u.muted(hint)
+	}
+	if m.setup != nil && m.mode == "Mesh review" {
+		noteStyled = u.info("Review your private network")
+		if m.msg == "" {
+			hintLine = u.keys(w, [2]string{"Enter", "Create"}, [2]string{"Tab", "Customize"}, [2]string{"Esc", "Cancel"})
+		}
+	}
 	if m.mode != "" && m.page == 7 {
 		if m.warning != "" {
 			hintLine = u.danger(m.warning)

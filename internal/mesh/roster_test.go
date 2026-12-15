@@ -6,13 +6,14 @@ import (
 )
 
 func TestRoster(t *testing.T) {
+	base := testBase(t)
 	d := t.TempDir()
 	s, e := Open(d)
 	if e != nil {
 		t.Fatal(e)
 	}
 	defer s.Close()
-	n, e := s.Save(Network{Name: "Office", CIDR: "10.77.0.0/30"})
+	n, e := s.Save(Network{Name: "Office", CIDR: base + "0/30"})
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -59,7 +60,7 @@ func TestRoster(t *testing.T) {
 	reject(add(m[0].ID, "Full"))
 	reject(s.Change(m[1].ID, "delete", a[0]))
 	reject(s.Change(n.ID, "delete", m[0]))
-	n.CIDR = "10.77.0.0/24"
+	n.CIDR = base + "0/24"
 	_, e = s.Save(n)
 	reject(e)
 	check(s.Change(n.ID, "disable", m[0]))

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -24,11 +25,64 @@ func decode64(s string) (string, error) {
 	b, e := base64.RawStdEncoding.DecodeString(s)
 	return string(b), e
 }
+
+// Webshare plaintext rows have no protocol marker. Escape credentials before
+// parsing them as URLs so punctuation in the password stays private.
+func proxyRow(raw, protocol string) (string, bool) {
+	host, rest, ok := strings.Cut(raw, ":")
+	if strings.HasPrefix(raw, "[") {
+		host, rest, ok = strings.Cut(raw[1:], "]:")
+		if net.ParseIP(host) == nil {
+			return "", false
+		}
+	}
+	if !ok || host == "" || strings.ContainsAny(host, "/@?# \\") {
+		return "", false
+	}
+	p := strings.SplitN(rest, ":", 3)
+	if len(p) != 3 || p[1] == "" || p[2] == "" {
+		return "", false
+	}
+	if _, err := strconv.ParseUint(p[0], 10, 16); err != nil {
+		return "", false
+	}
+	u := url.URL{Scheme: protocol, Host: net.JoinHostPort(host, p[0]), User: url.UserPassword(p[1], p[2])}
+	return u.String(), true
+}
+
+func proxyURL(raw string) (*url.URL, bool) {
+	u, err := url.Parse(raw)
+	return u, err == nil && (u.Scheme == "http" || u.Scheme == "socks5") &&
+		u.Hostname() != "" && u.Port() != "" && (u.Path == "" || u.Path == "/") && u.RawQuery == ""
+}
+
 func convert(raw string) ([]byte, error) {
 	bad := errors.New("invalid or unsupported link")
 	scheme, rest, _ := strings.Cut(raw, "://")
 	var host, port, key string
 	q := url.Values{}
+	if scheme == "http" || scheme == "socks5" {
+		u, ok := proxyURL(raw)
+		if !ok {
+			return nil, bad
+		}
+		port, err := strconv.ParseUint(u.Port(), 10, 16)
+		if err != nil || port == 0 {
+			return nil, bad
+		}
+		o := obj{"type": scheme, "server": u.Hostname(), "server_port": port, "tag": "proxy"}
+		if scheme == "socks5" {
+			o["type"], o["version"] = "socks", "5"
+		}
+		if u.User != nil {
+			password, ok := u.User.Password()
+			if !ok || password == "" || u.User.Username() == "" {
+				return nil, bad
+			}
+			o["username"], o["password"] = u.User.Username(), password
+		}
+		return proxyConfig(o)
+	}
 	if scheme == "vmess" {
 		data, e := decode64(strings.Split(rest, "#")[0])
 		if e != nil {
@@ -170,9 +224,17 @@ func convert(raw string) ([]byte, error) {
 	default:
 		return nil, bad
 	}
+	return proxyConfig(o)
+}
+func proxyConfig(o obj) ([]byte, error) {
 	return json.MarshalIndent(obj{"inbounds": []obj{{"type": "mixed", "listen": "127.0.0.1", "listen_port": 17890}}, "outbounds": []obj{o}}, "", "  ")
 }
 func subscription(src string, header *string) ([]string, error) {
+	protocol := "http"
+	if strings.HasPrefix(src, "socks5+https://") {
+		src = strings.TrimPrefix(src, "socks5+")
+		protocol = "socks5"
+	}
 	client := http.Client{Timeout: 20 * time.Second, CheckRedirect: func(r *http.Request, via []*http.Request) error {
 		if len(via) > 5 || via[0].URL.Scheme == "https" && r.URL.Scheme != "https" {
 			return http.ErrUseLastResponse
@@ -198,13 +260,18 @@ func subscription(src string, header *string) ([]string, error) {
 		return nil, errors.New("invalid subscription or over 4 MiB")
 	}
 	data := strings.TrimSpace(strings.TrimPrefix(string(b), "\ufeff"))
-	if !strings.Contains(data, "://") {
-		data, _ = decode64(data)
+	if !strings.Contains(data, ":") {
+		if decoded, err := decode64(data); err == nil {
+			data = decoded
+		}
 	}
 	var links []string
 	for _, s := range strings.Split(data, "\n") {
 		s = strings.TrimSpace(s)
 		if s != "" && !strings.HasPrefix(s, "#") {
+			if uri, ok := proxyRow(s, protocol); ok {
+				s = uri
+			}
 			links = append(links, s)
 		}
 	}
@@ -246,7 +313,15 @@ func importSource(dir, name, src string) error {
 	if _, e := exec.LookPath("sing-box"); e != nil {
 		return e
 	}
-	sub := strings.HasPrefix(src, "https://") || strings.HasPrefix(src, "http://")
+	if uri, ok := proxyRow(src, "http"); ok {
+		src = uri
+	}
+	endpoint, proxy := proxyURL(src)
+	// A bare HTTP URL can also be a subscription endpoint.
+	if proxy && endpoint.Scheme == "http" && endpoint.User == nil {
+		proxy = false
+	}
+	sub := strings.HasPrefix(src, "https://") || strings.HasPrefix(src, "socks5+https://") || strings.HasPrefix(src, "http://") && !proxy
 	if sub {
 		if len(name) > 60 {
 			return errors.New("subscription name too long")
@@ -259,6 +334,8 @@ func importSource(dir, name, src string) error {
 	if strings.Contains(src, "://") {
 		data, e = convert(src)
 		title = displayTitle(src)
+	} else if strings.Count(src, ":") >= 2 {
+		return errors.New("invalid proxy row")
 	} else {
 		data, e = os.ReadFile(src)
 		if e == nil && !json.Valid(data) {
@@ -280,6 +357,9 @@ func importSource(dir, name, src string) error {
 func displayTitle(link string) string {
 	head, fragment, _ := strings.Cut(link, "#")
 	title, _ := url.PathUnescape(fragment)
+	if u, ok := proxyURL(link); ok && title == "" {
+		title = u.Host
+	}
 	if strings.HasPrefix(head, "vmess://") {
 		raw, _ := decode64(strings.TrimPrefix(head, "vmess://"))
 		var v struct{ PS string }

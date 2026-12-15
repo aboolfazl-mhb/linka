@@ -29,7 +29,7 @@ func TestDashboardPing(t *testing.T) {
 	}
 	for _, width := range []int{36, 80} {
 		m.w = width
-		for _, p := range []int{0, 1} {
+		for _, p := range []int{0, proxyPage} {
 			m.page = p
 			if !strings.Contains(m.View(), r) {
 				t.Fatal(m.View())

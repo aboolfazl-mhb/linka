@@ -23,6 +23,20 @@ func (m model) actions() []shortcut {
 			a = append(a, shortcut{key, label})
 		}
 	}
+	if m.page == accessPage {
+		for _, p := range m.accessHints() {
+			a = append(a, shortcut{p[0], p[1]})
+		}
+		return a
+	}
+	if m.page == routingPage {
+		if m.choose {
+			add("Enter Assign IP|Esc Back")
+			return a
+		}
+		add("A Add virtual IP|B Assign all profiles|E Change IP|Enter Focus routes|S Start or stop|U Linux user|P Set application|L Launch application|G Mesh device|H Test exit IP|X Remove mapping|Tab Next page|Esc Back")
+		return a
+	}
 	if m.page == 7 {
 		switch {
 		case m.ops == "Usage":
@@ -98,14 +112,16 @@ func (m model) actions() []shortcut {
 	}
 	switch m.page {
 	case 0:
-		add("Enter Servers|M Mesh networks|I IP details|Z Mask IP|U Refresh IP|S Smart mode|V System TUN|H Test connection|W Speed test|Y Traffic insights|N Notifications")
-	case 1:
+		add("Enter VPN|M Mesh networks|I IP details|Z Mask IP|U Refresh IP|S Smart mode|V System TUN|H Test connection|W Speed test|Y Traffic insights|N Notifications")
+	case vpnPage:
+		add("Enter Open category|A Import profile")
+	case v2rayPage, proxyPage, otherPage:
 		if m.focus {
 			add("Enter Toggle connection|F Favorite|X Mark for comparison|C Compare marked|H Test selected")
 		} else {
-			add("Enter Focus server list")
+			add("Enter Focus profile list")
 		}
-		add("/ Search servers|R Sort|* Favorites only|T Refresh latency")
+		add("/ Search profiles|R Sort|* Favorites only|T Refresh latency")
 	case 2:
 		add("Enter Import profile")
 	case 3:
@@ -117,7 +133,7 @@ func (m model) actions() []shortcut {
 	case 6:
 		add("A Add subscription")
 		if len(m.feeds) > 0 {
-			add("Enter View servers|U Refresh subscription|I Update interval|E Edit URL|N Rename|X Delete")
+			add("Enter View profiles|U Refresh subscription|I Update interval|E Edit URL|N Rename|X Delete")
 		}
 	}
 	add("Ctrl+P Command palette|Tab Next page|Esc Back")

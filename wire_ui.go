@@ -117,6 +117,8 @@ func (m *model) wireKey(v tea.KeyMsg) tea.Cmd {
 		case "esc":
 			m.mode = ""
 			m.input = ""
+		case "ctrl+u":
+			m.input = ""
 		case "backspace":
 			if len(m.input) > 0 {
 				r := []rune(m.input)
@@ -206,8 +208,9 @@ func (m *model) wireKey(v tea.KeyMsg) tea.Cmd {
 		} else if m.wireJob != nil {
 			m.wireError = "Stop the running tunnel first"
 		} else {
+			m.msg = ""
 			m.mode = "UDP port"
-			m.input = ""
+			m.input = suggestedPort()
 		}
 	case "d":
 		if m.wireRunning == m.wireID || m.viaID == m.wireID {
@@ -264,7 +267,7 @@ func (m model) wireCard(h, w int) []string {
 			rows = append(rows,
 				u.kv("Link", linkStyled, inner),
 				"",
-				u.keys(inner, [2]string{"Enter", "Start (UDP 51828)"}, [2]string{"D", "Stop tunnel"}),
+				u.keys(inner, [2]string{"Enter", "Start tunnel"}, [2]string{"D", "Stop tunnel"}),
 				u.muted("Closing Linka stops this active session."),
 			)
 		} else {

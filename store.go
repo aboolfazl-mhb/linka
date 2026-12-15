@@ -19,6 +19,16 @@ func tracked(path string) bool {
 	return db != nil && (k == "metrics.json" || k == "events.json" || k == "health.json" || strings.HasPrefix(k, "speed-") && strings.HasSuffix(k, ".json"))
 }
 func openStore(dir string) error {
+	if e := openBaseStore(dir); e != nil {
+		return e
+	}
+	if _, e := db.Exec(accessSchema); e != nil {
+		db.Close()
+		return e
+	}
+	return nil
+}
+func openBaseStore(dir string) error {
 	path := filepath.Join(filepath.Dir(dir), "linka.db")
 	if e := os.MkdirAll(filepath.Dir(path), 0700); e != nil {
 		return e
@@ -28,7 +38,7 @@ func openStore(dir string) error {
 		return e
 	}
 	f.Close()
-	conn, e := sql.Open("sqlite3", path+"?_busy_timeout=5000&_journal_mode=WAL&_synchronous=NORMAL&_txlock=immediate")
+	conn, e := sql.Open("sqlite3", path+"?_busy_timeout=5000&_journal_mode=WAL&_synchronous=NORMAL&_txlock=immediate&_foreign_keys=on")
 	if e != nil {
 		return e
 	}

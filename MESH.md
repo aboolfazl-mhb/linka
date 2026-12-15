@@ -68,3 +68,7 @@ L sets an optional monthly alert, e.g. 5GiB or off. Usage includes both directio
 In Mesh select U then A for the comparison or D for local device shares. C on Devices exports a device CSV. Esc returns to totals. In the CLI use mesh usage NETWORK_ID month --devices-csv or --json.
 Comparisons use equal numbers of completed days from the start of each period. Missing days count as zero. A missing baseline or zero previous total has no percentage. The current month estimate extrapolates the mean of at least three full calendar days starting with the first recorded day this month. It includes idle days and never falls below actual usage. It is an estimate, not a budget setting.
 Local interface totals are grouped by device ID from version 1.10. Earlier bytes appear as Unattributed. This is not a breakdown by remote peer. Historical totals retain the last recorded label after deletion of a device. Deleting the network removes these totals.
+
+## Create a network from the panel (1.15)
+
+In Mesh press A, type a name and press Enter. Review the proposed subnet and local IP. Press Enter to create the network, member, local device and WireGuard identity in one transaction. Tab customizes the defaults, E switches to empty network creation, and Esc cancels. On the local device press Enter and confirm a free UDP port to start a tunnel. Pair remote devices separately. Quitting stops tunnels started by this panel.

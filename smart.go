@@ -88,7 +88,7 @@ func eligible(dir, id string) obj {
 		return nil
 	}
 	switch o["type"] {
-	case "vless", "vmess", "trojan", "shadowsocks":
+	case "vless", "vmess", "trojan", "shadowsocks", "http", "socks":
 		return o
 	}
 	return nil

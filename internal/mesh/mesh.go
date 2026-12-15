@@ -168,6 +168,9 @@ func checkRoutes(p netip.Prefix) error {
 	return nil
 }
 func (s *Store) Save(n Network) (Network, error) {
+	return s.save(n, nil)
+}
+func (s *Store) save(n Network, initNetwork func(*sql.Tx, Network) error) (Network, error) {
 	n.Name = strings.TrimSpace(n.Name)
 	n.Description = strings.TrimSpace(n.Description)
 	if n.Name == "" || !validText(n.Name, 64) || !validText(n.Description, 240) {
@@ -233,6 +236,11 @@ func (s *Store) Save(n Network) (Network, error) {
 	}
 	if e != nil {
 		return n, e
+	}
+	if initNetwork != nil {
+		if e = initNetwork(tx, n); e != nil {
+			return n, e
+		}
 	}
 	if e = tx.Commit(); e != nil {
 		return n, e

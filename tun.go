@@ -25,6 +25,13 @@ func tunnel(action string) error {
 		fmt.Println("Local proxy mode")
 		return nil
 	case "on":
+		if routes, e := loadRoutes(); e == nil {
+			for _, r := range routes {
+				if r.present() {
+					return errors.New("stop virtual IP routes before enabling TUN")
+				}
+			}
+		}
 		if tunOn() {
 			fmt.Println("TUN active")
 			return nil
