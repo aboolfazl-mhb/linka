@@ -957,3 +957,41 @@ func TestAntiDPITGBotPortalIDSAndBackups(t *testing.T) {
 		t.Fatalf("expected bk-test.json restored: %v", err)
 	}
 }
+
+func TestConnectionsHoneypotBenchmarkAndGeoMap(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "profiles")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Honeypot HTTP Canary detection & TCP trap listener
+	hm := newHoneypotManager(dir, nil)
+	defer hm.Close()
+	if err := hm.Save(honeypotConfig{Enabled: true, AutoBan: false, TrapPorts: []int{}, CanaryPaths: []string{"/wp-admin", "/.env"}}); err != nil {
+		t.Fatal("honeypot Save:", err)
+	}
+	reqTrap := httptest.NewRequest("GET", "/wp-admin/login.php", nil)
+	if !hm.CheckHTTPCanary(reqTrap) {
+		t.Fatal("expected /wp-admin/login.php to trigger HTTP canary")
+	}
+	reqSafe := httptest.NewRequest("GET", "/api/overview", nil)
+	if hm.CheckHTTPCanary(reqSafe) {
+		t.Fatal("normal API path should not trigger HTTP canary")
+	}
+
+	// 2. Benchmark real TCP jitter measurement against a local listener
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	avg, jit, loss := measureTCPJitter("127.0.0.1", ln.Addr().(*net.TCPAddr).Port, 4)
+	if loss != 0 || avg <= 0 || jit < 0 {
+		t.Fatalf("unexpected jitter probe: avg=%v jit=%v loss=%d", avg, jit, loss)
+	}
+
+	// 3. Offline GeoMap coordinate lookup
+	if c, ok := lookupCoord("CH"); !ok || c.Name != "Switzerland" {
+		t.Fatalf("expected CH -> Switzerland, got %+v %v", c, ok)
+	}
+}

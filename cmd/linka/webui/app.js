@@ -319,7 +319,7 @@
     if (activeNav) $('page-title').textContent = activeNav.textContent;
     closeDrawer();
     if (page === 'dashboard') { loadOverview(); }
-    if (page === 'profiles') { loadProfiles(); loadChains(); startProfilesLiveTimer(); } else { stopProfilesLiveTimer(); }
+    if (page === 'profiles') { loadProfiles(); loadChains(); loadBenchmark(); startProfilesLiveTimer(); } else { stopProfilesLiveTimer(); }
     if (page === 'subscriptions') loadSubs();
     if (page === 'routing') { loadRouting(); loadSplit(); }
     if (page === 'access') { loadAccess(); loadReality(); loadPlans(); }
@@ -328,11 +328,11 @@
     if (page === 'sites') loadSites();
     if (page === 'docker') loadDocker();
     if (page === 'dns') loadDNS();
-    if (page === 'firewall') { loadFirewall(); loadIDS(); }
+    if (page === 'firewall') { loadFirewall(); loadIDS(); loadHoneypot(); }
     if (page === 'uptime') loadUptime();
     if (page === 'tor') loadTor();
-    if (page === 'topology') { loadTopology(); syncTopoLiveTimer(); } else { stopTopoLiveTimer(); }
-    if (page === 'insights') loadInsights();
+    if (page === 'topology') { loadTopology(); loadGeoMap(); syncTopoLiveTimer(); } else { stopTopoLiveTimer(); }
+    if (page === 'insights') { loadInsights(); loadLiveConnections(); }
     if (page === 'logs') loadLogs();
     if (page === 'opsec') { loadOpsec(); loadLeaks(); loadAnon(); loadDecoy(); loadVault(); loadAntiDPI(); }
     if (page === 'settings') { renderSettingsInfo(); load2FAAndKeys(); loadAlerts(); loadTGBot(); loadBackups(); }
@@ -4183,6 +4183,205 @@
         const r = await api('/api/backups/restore', { method: 'POST', body: JSON.stringify({ id: b.dataset.bkRest, passphrase: $('bk-pass').value }) });
         toast(`${r.restored} فایل با موفقیت بازیابی شد`);
       } catch (err) { toast(err.message, 'err'); }
+    });
+  }
+
+  // --- LIVE CONNECTIONS INSPECTOR ---
+  let liveConnsCache = [];
+  async function loadLiveConnections() {
+    try {
+      const d = await api('/api/connections');
+      liveConnsCache = d.connections || [];
+      if ($('conn-count-pill')) $('conn-count-pill').textContent = `${liveConnsCache.length} active`;
+      renderLiveConnections();
+    } catch (_) {}
+  }
+  function renderLiveConnections() {
+    const tb = $('conns-tbody');
+    if (!tb) return;
+    const q = (($('conn-search') && $('conn-search').value) || '').toLowerCase().trim();
+    const list = q ? liveConnsCache.filter((c) => `${c.host} ${c.dst_ip} ${c.dst_port} ${(c.chains || []).join(' ')}`.toLowerCase().includes(q)) : liveConnsCache;
+    if (!list.length) {
+      tb.innerHTML = `<tr><td colspan="5" class="muted" style="text-align:center;padding:18px">اتصال فعالی در sing-box یافت نشد.</td></tr>`;
+      return;
+    }
+    tb.innerHTML = list.slice(0, 80).map((c) => `
+      <tr>
+        <td class="mono small" dir="ltr"><strong>${esc(c.host || c.dst_ip)}</strong>:${esc(c.dst_port)}<div class="muted">${esc(c.dst_ip)}</div></td>
+        <td><span class="tag mono">${esc(c.network)}</span></td>
+        <td class="mono small muted" dir="ltr">${esc((c.chains || []).join(' ← '))}</td>
+        <td class="mono small" dir="ltr"><span class="c-info">↓ ${fmtBytes(c.download)}</span> · <span class="c-sec">↑ ${fmtBytes(c.upload)}</span></td>
+        <td class="col-actions">
+          <div class="row-actions">
+            ${c.host && c.host !== c.dst_ip ? `<button type="button" class="btn btn-secondary btn-xs" data-conn-blk="${esc(c.host)}" data-conn-id="${esc(c.id)}">Block</button>` : ''}
+            <button type="button" class="btn btn-danger btn-xs" data-conn-kill="${esc(c.id)}">Kill</button>
+          </div>
+        </td>
+      </tr>`).join('');
+  }
+  if ($('conn-search')) $('conn-search').addEventListener('input', renderLiveConnections);
+  if ($('btn-conn-refresh')) $('btn-conn-refresh').addEventListener('click', loadLiveConnections);
+  if ($('btn-conn-killall')) {
+    $('btn-conn-killall').addEventListener('click', async () => {
+      if (!confirm('همه اتصالات باز sing-box قطع شوند؟')) return;
+      try { await api('/api/connections/kill', { method: 'POST', body: JSON.stringify({ id: 'all' }) }); toast('همه اتصالات قطع شدند'); loadLiveConnections(); } catch (e) { toast(e.message, 'err'); }
+    });
+  }
+  if ($('conns-tbody')) {
+    $('conns-tbody').addEventListener('click', async (e) => {
+      const k = e.target.closest('[data-conn-kill]');
+      const b = e.target.closest('[data-conn-blk]');
+      if (k) {
+        try { await api('/api/connections/kill', { method: 'POST', body: JSON.stringify({ id: k.dataset.connKill }) }); toast('اتصال قطع شد'); loadLiveConnections(); } catch (err) { toast(err.message, 'err'); }
+      } else if (b) {
+        try {
+          await api('/api/connections/block-domain', { method: 'POST', body: JSON.stringify({ domain: b.dataset.connBlk, conn_id: b.dataset.connId }) });
+          toast(`دامنه ${b.dataset.connBlk} مسدود و اتصال قطع شد`);
+          loadLiveConnections();
+        } catch (err) { toast(err.message, 'err'); }
+      }
+    });
+  }
+
+  // --- OFFLINE ZERO-CDN SVG WORLD MAP ---
+  async function loadGeoMap() {
+    const svg = $('geomap-svg');
+    if (!svg) return;
+    try {
+      const d = await api('/api/geomap');
+      const W = 960, H = 440;
+      const proj = (lat, lon) => ({
+        x: Math.round(((lon + 180) / 360) * W * 10) / 10,
+        y: Math.round(((90 - lat) / 180) * H * 10) / 10,
+      });
+      // Lightweight offline stylized continent silhouettes (Zero-CDN)
+      const continents = [
+        'M 70,70 L 230,55 L 285,115 L 250,185 L 185,200 L 145,175 L 95,130 Z',          // North America
+        'M 220,215 L 290,225 L 325,295 L 280,395 L 250,380 L 235,295 Z',               // South America
+        'M 440,65 L 550,55 L 580,105 L 535,140 L 465,135 L 445,105 Z',                 // Europe
+        'M 455,155 L 555,155 L 600,235 L 555,345 L 495,335 L 465,245 L 440,195 Z',     // Africa
+        'M 565,55 L 820,65 L 855,145 L 785,220 L 680,210 L 605,175 L 560,125 Z',       // Asia
+        'M 755,275 L 855,275 L 875,345 L 805,365 L 745,330 Z',                         // Australia
+      ];
+      let grid = '';
+      for (let gx = 80; gx < W; gx += 80) grid += `<line x1="${gx}" y1="0" x2="${gx}" y2="${H}" stroke="var(--border)" stroke-width="0.6" stroke-dasharray="3 4" />`;
+      for (let gy = 73; gy < H; gy += 73) grid += `<line x1="0" y1="${gy}" x2="${W}" y2="${gy}" stroke="var(--border)" stroke-width="0.6" stroke-dasharray="3 4" />`;
+
+      const land = continents.map((p) => `<path d="${p}" fill="rgba(148,163,184,0.14)" stroke="rgba(148,163,184,0.32)" stroke-width="1" />`).join('');
+      const arcsSVG = (d.arcs || []).map((a) => {
+        const p1 = proj(a.from_lat, a.from_lon), p2 = proj(a.to_lat, a.to_lon);
+        const mx = (p1.x + p2.x) / 2, my = Math.min(p1.y, p2.y) - 34;
+        const col = a.kind === 'tor' ? '#a855f7' : a.kind === 'attack' ? '#ef4444' : '#38bdf8';
+        return `<path d="M ${p1.x} ${p1.y} Q ${mx} ${my} ${p2.x} ${p2.y}" fill="none" stroke="${col}" stroke-width="2.2" stroke-dasharray="6 4" opacity="0.9" />`;
+      }).join('');
+      const ptsSVG = (d.points || []).map((pt) => {
+        const p = proj(pt.lat, pt.lon);
+        const col = pt.kind === 'tor' ? '#a855f7' : pt.kind === 'attacker' ? '#ef4444' : pt.kind === 'server' ? '#10b981' : '#38bdf8';
+        return `<g transform="translate(${p.x},${p.y})">
+          <circle r="10" fill="${col}" opacity="0.18" />
+          <circle r="4.5" fill="${col}" stroke="#0b1120" stroke-width="1.2" />
+          <text x="8" y="-5" fill="var(--text)" font-size="10.5" font-weight="600">${esc(pt.label)}</text>
+          ${pt.sub ? `<text x="8" y="8" fill="var(--muted)" font-size="9" font-family="monospace">${esc(pt.sub)}</text>` : ''}
+        </g>`;
+      }).join('');
+      svg.innerHTML = `${grid}${land}${arcsSVG}${ptsSVG}`;
+    } catch (_) {}
+  }
+  if ($('btn-gmap-refresh')) $('btn-gmap-refresh').addEventListener('click', loadGeoMap);
+
+  // --- REAL THROUGHPUT & JITTER BENCHMARK ---
+  async function loadBenchmark() {
+    try {
+      const d = await api('/api/benchmark');
+      renderBenchmark(d.history || []);
+    } catch (_) {}
+  }
+  function renderBenchmark(hist) {
+    const el = $('bench-latest');
+    const mw = $('bench-matrix-wrap');
+    const mtb = $('bench-matrix-tbody');
+    if (!el) return;
+    const speedRec = hist.find((x) => x.mode !== 'hops_matrix');
+    const matRec = hist.find((x) => x.mode === 'hops_matrix');
+    if (speedRec) {
+      el.innerHTML = `
+        <div class="kv-row"><span class="muted">آخرین تست سرعت (${esc(speedRec.target)})</span><span class="mono c-ok" dir="ltr">${speedRec.error ? 'ERR: ' + esc(speedRec.error) : `${speedRec.down_mbps} Mbps · TTFB ${speedRec.ttfb_ms}ms`}</span></div>
+        <div class="kv-row"><span class="muted">زمان تست</span><span class="mono small muted" dir="ltr">${esc(speedRec.at)} · ${fmtBytes(speedRec.bytes_read || 0)}</span></div>
+      `;
+    } else {
+      el.innerHTML = `<div class="muted small">برای اندازه‌گیری سرعت واقعی، یکی از دکمه‌های تست بالا را بزنید.</div>`;
+    }
+    if (matRec && Array.isArray(matRec.hops) && matRec.hops.length && mw && mtb) {
+      mw.classList.remove('hidden');
+      mtb.innerHTML = matRec.hops.map((h) => `
+        <tr>
+          <td class="mono">${esc(h.profile)}</td>
+          <td><span class="tag mono">${esc(h.country || '—')}</span></td>
+          <td><span class="tag mono">${esc(h.kind)}</span></td>
+          <td class="mono" dir="ltr">${h.avg_ms >= 0 ? h.avg_ms + ' ms' : 'FAIL'}</td>
+          <td class="mono" dir="ltr">${h.jitter_ms >= 0 ? '±' + h.jitter_ms + ' ms' : '—'}</td>
+          <td class="mono ${h.loss_pct > 0 ? 'c-err' : 'c-ok'}">${h.loss_pct}%</td>
+          <td class="mono ${h.score >= 75 ? 'c-ok' : h.score >= 45 ? 'c-warn' : 'c-err'}">${h.score}/100</td>
+        </tr>`).join('');
+    }
+  }
+  document.querySelectorAll('[data-bench-run]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const mode = btn.dataset.benchRun;
+      const orig = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = 'در حال تست…';
+      try {
+        const r = await api('/api/benchmark/run', { method: 'POST', body: JSON.stringify({ mode }) });
+        toast(mode === 'hops_matrix' ? 'ماتریس Jitter و پکت‌لاس آماده شد' : `سرعت دانلود: ${r.record.down_mbps} Mbps (TTFB ${r.record.ttfb_ms}ms)`);
+        renderBenchmark(r.history || []);
+      } catch (err) { toast(err.message, 'err'); }
+      finally { btn.disabled = false; btn.textContent = orig; }
+    });
+  });
+
+  // --- HONEYPOT & CANARY TRAPS ---
+  async function loadHoneypot() {
+    try {
+      const d = await api('/api/opsec/honeypot');
+      const c = d.config || {};
+      if ($('hp-pill')) {
+        $('hp-pill').className = `pill ${c.enabled ? 'pill-ok' : 'pill-muted'}`;
+        $('hp-pill').textContent = c.enabled ? `ARMED (${(d.active_ports || []).length} TCP + ${(c.canary_paths || []).length} HTTP)` : 'OFF';
+      }
+      if ($('hp-en')) $('hp-en').checked = !!c.enabled;
+      if ($('hp-autoban')) $('hp-autoban').checked = !!c.auto_ban;
+      if ($('hp-ports')) $('hp-ports').value = (c.trap_ports || []).join(', ');
+      if ($('hp-paths')) $('hp-paths').value = (c.canary_paths || []).join(', ');
+      const hits = d.hits || [];
+      if ($('hp-hits-list')) {
+        $('hp-hits-list').innerHTML = hits.length ? hits.map((h) => `
+          <div class="check-row"><span class="small"><strong class="mono">${esc(h.at)}</strong> [${esc(h.kind)}] <span class="mono c-err" dir="ltr">${esc(h.ip)}</span> → <span class="mono" dir="ltr">${esc(h.target)}</span></span><span class="pill ${h.banned ? 'pill-err' : 'pill-warn'}">${h.banned ? 'AUTO-BANNED' : 'TRAPPED'}</span></div>`).join('')
+          : `<div class="muted small">هنوز هیچ مهاجمی وارد تله‌های هانی‌پات نشده است.</div>`;
+      }
+    } catch (_) {}
+  }
+  if ($('hp-form')) {
+    $('hp-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await api('/api/opsec/honeypot/save', {
+          method: 'POST',
+          body: JSON.stringify({
+            enabled: $('hp-en').checked,
+            auto_ban: $('hp-autoban').checked,
+            trap_ports: $('hp-ports').value,
+            canary_paths: $('hp-paths').value,
+          }),
+        });
+        toast('تله‌های هانی‌پات ذخیره و فعال شدند');
+        loadHoneypot();
+      } catch (err) { toast(err.message, 'err'); }
+    });
+  }
+  if ($('btn-hp-clear')) {
+    $('btn-hp-clear').addEventListener('click', async () => {
+      try { await api('/api/opsec/honeypot/clear', { method: 'POST', body: JSON.stringify({}) }); toast('لاگ هانی‌پات پاک شد'); loadHoneypot(); } catch (err) { toast(err.message, 'err'); }
     });
   }
 

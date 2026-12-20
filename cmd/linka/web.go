@@ -44,6 +44,8 @@ type webServer struct {
 	portal       *portalManager
 	ids          *idsManager
 	backups      *backupManager
+	honeypot     *honeypotManager
+	bench        *benchmarkManager
 	bindAddr     string
 	tlsEnabled bool
 	mu           sync.RWMutex
@@ -91,6 +93,8 @@ func newWebServer(dir string, auth *webAuthManager) *webServer {
 	srv.portal = newPortalManager(dir, srv)
 	srv.ids = newIDSManager(dir, srv)
 	srv.backups = newBackupManager(dir, srv)
+	srv.honeypot = newHoneypotManager(dir, srv)
+	srv.bench = newBenchmarkManager(dir)
 	srv.chains.StartWatchdog(srv)
 	srv.startAutoPing()
 	return srv
@@ -208,6 +212,10 @@ func (s *webServer) withSecurityHeaders(next http.Handler) http.Handler {
 		}
 		if s.ids != nil && s.ids.IsKnownThreat(clientIPKey(r)) {
 			http.Error(w, "403 Forbidden (Threat Intelligence Block)", http.StatusForbidden)
+			return
+		}
+		if s.honeypot != nil && s.honeypot.CheckHTTPCanary(r) {
+			http.Error(w, "403 Forbidden", http.StatusForbidden)
 			return
 		}
 		w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -1510,6 +1518,10 @@ func (s *webServer) handler() http.Handler {
 	s.registerPortalRoutes(mux)
 	s.registerIDSRoutes(mux)
 	s.registerBackupRoutes(mux)
+	s.registerConnectionRoutes(mux)
+	s.registerHoneypotRoutes(mux)
+	s.registerBenchmarkRoutes(mux)
+	s.registerGeoMapRoutes(mux)
 
 	// Static embedded SPA
 	sub, _ := fs.Sub(webuiAssets, "webui")

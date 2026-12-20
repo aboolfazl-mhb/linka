@@ -385,6 +385,28 @@
               <tbody id="profiles-tbody"></tbody>
             </table>
           </div>
+
+          <!-- REAL THROUGHPUT & JITTER BENCHMARK -->
+          <div class="panel" style="margin-top:16px">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">⚡ بنچمارک واقعی سرعت و نوسان پینگ (Throughput &amp; Jitter)</h2>
+                <p class="panel-sub">اندازه‌گیری سرعت واقعی دانلود (Mbps)، زمان پاسخ TTFB و ماتریس Jitter / پکت‌لاس ۵-مرحله‌ای سرورها</p>
+              </div>
+              <div class="row-actions" style="flex-wrap:wrap">
+                <button type="button" class="btn btn-primary btn-xs" data-bench-run="vpn_proxy">⚡ تست سرعت VPN / زنجیره</button>
+                <button type="button" class="btn btn-secondary btn-xs" data-bench-run="tor_proxy">🧅 تست سرعت Tor</button>
+                <button type="button" class="btn btn-secondary btn-xs" data-bench-run="hops_matrix">📊 ماتریس Jitter سرورها</button>
+              </div>
+            </div>
+            <div id="bench-latest" class="kv-list" style="margin-bottom:10px"></div>
+            <div id="bench-matrix-wrap" class="table-wrap hidden">
+              <table class="data-table">
+                <thead><tr><th>پروفایل</th><th>کشور</th><th>پروتکل</th><th>میانگین پینگ</th><th>Jitter</th><th>پکت‌لاس</th><th>امتیاز</th></tr></thead>
+                <tbody id="bench-matrix-tbody"></tbody>
+              </table>
+            </div>
+          </div>
         </section>
 
         <!-- SUBSCRIPTIONS -->
@@ -836,6 +858,30 @@
             </form>
             <div id="ids-events-list" class="check-list" style="max-height:200px;overflow:auto"></div>
           </div>
+
+          <!-- HONEYPOT & CANARY TRAPS -->
+          <div class="panel" style="margin-top:14px">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">🍯 تله‌های امنیتی و هانی‌پات (Honeypot &amp; Canary Traps)</h2>
+                <p class="panel-sub">باز کردن پورت‌های تله TCP (مثلاً SSH جعلی) و مسیرهای تله HTTP (<span class="mono" dir="ltr">/wp-admin, /.env</span>) برای شناسایی و Ban خودکار اسکنرها</p>
+              </div>
+              <div class="row-actions">
+                <span id="hp-pill" class="pill pill-muted">OFF</span>
+                <button type="button" id="btn-hp-clear" class="btn btn-secondary btn-xs">پاک‌سازی لاگ</button>
+              </div>
+            </div>
+            <form id="hp-form" class="form-stack" style="margin-bottom:10px">
+              <div class="toolbar" style="gap:10px;flex-wrap:wrap">
+                <label class="switch-row" style="gap:6px"><span>هانی‌پات فعال</span><input type="checkbox" id="hp-en" /><span class="switch-track"></span></label>
+                <label class="switch-row" style="gap:6px"><span>Ban خودکار مهاجم</span><input type="checkbox" id="hp-autoban" checked /><span class="switch-track"></span></label>
+                <label class="small">پورت‌های تله TCP: <input id="hp-ports" class="input input-xs mono" dir="ltr" value="2222, 2323" style="width:140px" /></label>
+                <label class="small">مسیرهای تله HTTP: <input id="hp-paths" class="input input-xs mono" dir="ltr" value="/wp-admin, /phpmyadmin, /.env" style="width:230px" /></label>
+                <button type="submit" class="btn btn-primary btn-xs">ذخیره و اعمال تله‌ها</button>
+              </div>
+            </form>
+            <div id="hp-hits-list" class="check-list" style="max-height:190px;overflow:auto"></div>
+          </div>
         </section>
 
         <!-- BUILT-IN UPTIME MONITOR (UPTIME KUMA STYLE) -->
@@ -1029,10 +1075,49 @@
               </div>
             </aside>
           </div>
+
+          <!-- OFFLINE ZERO-CDN SVG WORLD MAP -->
+          <div class="panel" style="margin-top:14px">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">🗺️ نقشه جغرافیایی زنده مسیر زنجیره و تهدیدات (Offline Zero-CDN World Map)</h2>
+                <p class="panel-sub">رسم زنده مسیر Multi-Hop VPN → Tor و موقعیت تله‌های امنیتی بدون هیچ نقشه یا CDN خارجی</p>
+              </div>
+              <div class="row-actions">
+                <span class="pill pill-info mono" id="gmap-legend">● Server · ● VPN Hops · ● Tor · ● Threats</span>
+                <button type="button" id="btn-gmap-refresh" class="btn btn-secondary btn-xs">بروزرسانی نقشه</button>
+              </div>
+            </div>
+            <div style="width:100%;overflow:auto;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:8px" dir="ltr">
+              <svg id="geomap-svg" viewBox="0 0 960 440" style="width:100%;min-width:680px;height:360px;display:block"></svg>
+            </div>
+          </div>
         </section>
 
-        <!-- PER-APP INSIGHTS (bpftrace) -->
+        <!-- PER-APP INSIGHTS & LIVE CONNECTIONS INSPECTOR -->
         <section id="page-insights" class="page">
+          <!-- LIVE CONNECTIONS INSPECTOR -->
+          <div class="panel" style="margin-bottom:14px">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">📡 مانیتور زنده اتصالات فعال (Live Connections Inspector)</h2>
+                <p class="panel-sub">مشاهده تمام اتصالات باز عبوری از sing-box با امکان قطع آنی اتصال (Kill) یا مسدودسازی دامنه</p>
+              </div>
+              <div class="row-actions" style="flex-wrap:wrap">
+                <input id="conn-search" class="input input-xs mono" dir="ltr" placeholder="فیلتر دامنه یا IP…" style="width:170px" />
+                <span id="conn-count-pill" class="pill pill-info mono">0 active</span>
+                <button type="button" id="btn-conn-refresh" class="btn btn-secondary btn-xs">بروزرسانی</button>
+                <button type="button" id="btn-conn-killall" class="btn btn-danger btn-xs">قطع همه (Kill All)</button>
+              </div>
+            </div>
+            <div class="table-wrap" style="max-height:300px;overflow:auto">
+              <table class="data-table">
+                <thead><tr><th>مقصد (Domain / IP)</th><th>شبکه</th><th>مسیر (Chain)</th><th>دانلود / آپلود</th><th class="col-actions">عملیات</th></tr></thead>
+                <tbody id="conns-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
           <div class="toolbar">
             <div class="toolbar-actions">
               <span id="ins-status-pill" class="pill pill-muted"><span class="dot"></span>OFFLINE</span>
