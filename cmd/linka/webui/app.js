@@ -322,7 +322,8 @@
     if (page === 'profiles') { loadProfiles(); loadChains(); startProfilesLiveTimer(); } else { stopProfilesLiveTimer(); }
     if (page === 'subscriptions') loadSubs();
     if (page === 'routing') { loadRouting(); loadSplit(); }
-    if (page === 'access') loadAccess();
+    if (page === 'access') { loadAccess(); loadReality(); }
+    if (page === 'fleet') loadFleet();
     if (page === 'mesh') loadMesh();
     if (page === 'sites') loadSites();
     if (page === 'docker') loadDocker();
@@ -333,7 +334,7 @@
     if (page === 'topology') { loadTopology(); syncTopoLiveTimer(); } else { stopTopoLiveTimer(); }
     if (page === 'insights') loadInsights();
     if (page === 'logs') loadLogs();
-    if (page === 'opsec') { loadOpsec(); loadLeaks(); loadAnon(); }
+    if (page === 'opsec') { loadOpsec(); loadLeaks(); loadAnon(); loadDecoy(); loadVault(); }
     if (page === 'settings') { renderSettingsInfo(); load2FAAndKeys(); loadAlerts(); }
   }
 
@@ -3604,6 +3605,309 @@
           loadChains();
           loadProfiles();
           loadOverview();
+        } catch (err) { toast(err.message, 'err'); }
+      }
+    });
+  }
+
+  // --- 1. MULTI-NODE FLEET CONTROL ---
+  async function loadFleet() {
+    try {
+      const d = await api('/api/fleet');
+      const nodes = d.nodes || [];
+      const g = $('fleet-grid');
+      if (!g) return;
+      if (!nodes.length) {
+        g.innerHTML = `<div class="muted small">هنوز سرور ریموتی اضافه نشده است. از فرم بالا اولین سرور LINKA را متصل کنید.</div>`;
+        return;
+      }
+      g.innerHTML = nodes.map((n) => `
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h3 class="panel-title">${n.country ? `<span class="tag mono">${esc(n.country)}</span> ` : ''}${esc(n.name)} <span class="pill pill-muted">${esc(n.role.toUpperCase())}</span></h3>
+              <p class="panel-sub mono" dir="ltr">${esc(n.url)}</p>
+            </div>
+            <span class="pill ${n.online ? 'pill-ok' : 'pill-err'}">${n.online ? `ONLINE · ${n.latency_ms}ms` : 'OFFLINE'}</span>
+          </div>
+          <div class="kv-list">
+            <div class="kv-row"><span class="muted">Version / State</span><span class="mono" dir="ltr">${esc(n.version || '—')} · ${esc(n.state || '—')}</span></div>
+            <div class="kv-row"><span class="muted">Exit Mode</span><span class="mono c-info" dir="ltr">${esc(n.exit_mode || '—')}</span></div>
+            <div class="kv-row"><span class="muted">Tor Exit IP</span><span class="mono" dir="ltr">${esc(n.tor_exit_ip || '—')}</span></div>
+            <div class="kv-row"><span class="muted">Access Users</span><span class="mono">${n.online_users || 0} / ${n.total_users || 0} online</span></div>
+            ${n.last_err ? `<div class="kv-row"><span class="muted">Error</span><span class="c-err small">${esc(n.last_err)}</span></div>` : ''}
+          </div>
+          <div class="panel-foot" style="flex-wrap:wrap;gap:6px">
+            <div class="row-actions">
+              <button class="btn btn-secondary btn-xs" data-fl-act="probe" data-fl-id="${esc(n.id)}">↻ Ping</button>
+              <button class="btn btn-primary btn-xs" data-fl-act="rotate_tor" data-fl-id="${esc(n.id)}">🧅 IP جدید تور</button>
+              <button class="btn btn-danger btn-xs" data-fl-act="panic" data-fl-id="${esc(n.id)}">🛑 Panic</button>
+            </div>
+            <button class="btn btn-danger btn-xs" data-fl-del="${esc(n.id)}">حذف</button>
+          </div>
+        </div>`).join('');
+    } catch (e) { toast(e.message, 'err'); }
+  }
+  if ($('fleet-add-form')) {
+    $('fleet-add-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await api('/api/fleet/add', {
+          method: 'POST',
+          body: JSON.stringify({
+            name: $('fl-name').value.trim(),
+            url: $('fl-url').value.trim(),
+            api_key: $('fl-key').value.trim(),
+            role: $('fl-role').value,
+            country: $('fl-country').value.trim(),
+          }),
+        });
+        toast('سرور به ناوگان اضافه شد');
+        $('fleet-add-form').reset();
+        loadFleet();
+      } catch (err) { toast(err.message, 'err'); }
+    });
+  }
+  if ($('btn-fleet-probe')) {
+    $('btn-fleet-probe').addEventListener('click', async () => {
+      try {
+        await api('/api/fleet/probe', { method: 'POST', body: JSON.stringify({}) });
+        toast('وضعیت همه سرورها بروزرسانی شد');
+        loadFleet();
+      } catch (err) { toast(err.message, 'err'); }
+    });
+  }
+  if ($('fleet-grid')) {
+    $('fleet-grid').addEventListener('click', async (e) => {
+      const act = e.target.closest('[data-fl-act]');
+      const del = e.target.closest('[data-fl-del]');
+      if (act) {
+        if (act.dataset.flAct === 'panic' && !confirm('قطع اضطراری روی سرور ریموت اجرا شود؟')) return;
+        try {
+          await api('/api/fleet/action', { method: 'POST', body: JSON.stringify({ id: act.dataset.flId, action: act.dataset.flAct }) });
+          toast(`عملیات ${act.dataset.flAct} روی سرور ریموت انجام شد`);
+          loadFleet();
+        } catch (err) { toast(err.message, 'err'); }
+      } else if (del) {
+        if (!confirm('سرور از ناوگان حذف شود؟')) return;
+        try {
+          await api('/api/fleet/delete', { method: 'POST', body: JSON.stringify({ id: del.dataset.flDel }) });
+          toast('سرور حذف شد');
+          loadFleet();
+        } catch (err) { toast(err.message, 'err'); }
+      }
+    });
+  }
+
+  // --- 2. DECOY TRAFFIC OBFUSCATION ---
+  async function loadDecoy() {
+    try {
+      const d = await api('/api/opsec/decoy');
+      const c = d.config || {};
+      if ($('decoy-pill')) {
+        $('decoy-pill').className = `pill ${d.running ? 'pill-ok' : 'pill-muted'}`;
+        $('decoy-pill').textContent = d.running ? 'ACTIVE' : 'OFF';
+      }
+      if ($('dc-enabled')) $('dc-enabled').checked = !!c.enabled;
+      if ($('dc-intensity')) $('dc-intensity').value = c.intensity || 'medium';
+      if ($('dc-route')) $('dc-route').value = c.route_via || 'auto';
+      if ($('decoy-stats')) {
+        $('decoy-stats').innerHTML = `
+          <div class="kv-row"><span class="muted">Bursts Sent</span><span class="mono c-info">${d.bursts_sent || 0}</span></div>
+          <div class="kv-row"><span class="muted">Decoy Traffic</span><span class="mono">${fmtBytes(d.bytes_generated || 0)}</span></div>
+          <div class="kv-row"><span class="muted">Last Route / Time</span><span class="mono small" dir="ltr">${esc(d.last_route || '—')} · ${esc(d.last_burst_at || '—')}</span></div>
+          ${d.last_err ? `<div class="kv-row"><span class="muted">Status</span><span class="c-warn small">${esc(d.last_err)}</span></div>` : ''}
+        `;
+      }
+    } catch (_) {}
+  }
+  if ($('decoy-form')) {
+    $('decoy-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await api('/api/opsec/decoy/save', {
+          method: 'POST',
+          body: JSON.stringify({
+            enabled: $('dc-enabled').checked,
+            intensity: $('dc-intensity').value,
+            route_via: $('dc-route').value,
+          }),
+        });
+        toast('تنظیمات ترافیک جعلی ذخیره شد');
+        loadDecoy();
+      } catch (err) { toast(err.message, 'err'); }
+    });
+  }
+  if ($('btn-decoy-burst')) {
+    $('btn-decoy-burst').addEventListener('click', async () => {
+      try {
+        const r = await api('/api/opsec/decoy/burst', { method: 'POST', body: JSON.stringify({}) });
+        toast(`ترافیک جعلی (${fmtBytes(r.bytes)}) از مسیر ${r.route} ارسال شد`);
+        loadDecoy();
+      } catch (err) { toast(err.message, 'err'); }
+    });
+  }
+
+  // --- 3. ENCRYPTED VAULT & DURESS PASSWORD ---
+  async function loadVault() {
+    try {
+      const d = await api('/api/opsec/vault');
+      const v = d.vault || {};
+      if ($('duress-pill')) {
+        $('duress-pill').className = `pill ${d.duress_enabled ? 'pill-warn' : 'pill-muted'}`;
+        $('duress-pill').textContent = d.duress_enabled ? 'Duress ARMED' : 'Duress OFF';
+      }
+      if ($('vault-info')) {
+        $('vault-info').innerHTML = `
+          <div class="kv-row"><span class="muted">Cipher</span><span class="mono small" dir="ltr">${esc(v.cipher || 'AES-256-GCM')}</span></div>
+          <div class="kv-row"><span class="muted">Vault Status</span><span class="mono">${v.exists ? `Sealed (${v.file_count} files · ${fmtBytes(v.size_bytes)})` : 'Not Sealed Yet'}</span></div>
+          ${v.sealed_at ? `<div class="kv-row"><span class="muted">Sealed At</span><span class="mono small" dir="ltr">${esc(v.sealed_at)}</span></div>` : ''}
+        `;
+      }
+    } catch (_) {}
+  }
+  if ($('btn-vt-seal')) {
+    $('btn-vt-seal').addEventListener('click', async () => {
+      try {
+        const r = await api('/api/opsec/vault/seal', { method: 'POST', body: JSON.stringify({ passphrase: $('vt-pass').value }) });
+        toast(`گاوصندوق با AES-256-GCM رمزنگاری شد (${r.vault.file_count} فایل)`);
+        $('vt-pass').value = '';
+        loadVault();
+      } catch (err) { toast(err.message, 'err'); }
+    });
+  }
+  if ($('btn-vt-restore')) {
+    $('btn-vt-restore').addEventListener('click', async () => {
+      if (!confirm('فایل‌های پیکربندی از گاوصندوق رمزگشایی و جایگزین شوند؟')) return;
+      try {
+        const r = await api('/api/opsec/vault/restore', { method: 'POST', body: JSON.stringify({ passphrase: $('vt-pass').value }) });
+        toast(`${r.restored} فایل با موفقیت رمزگشایی و بازیابی شد`);
+        $('vt-pass').value = '';
+        loadVault();
+      } catch (err) { toast(err.message, 'err'); }
+    });
+  }
+  if ($('btn-dr-set')) {
+    $('btn-dr-set').addEventListener('click', async () => {
+      try {
+        await api('/api/opsec/duress/set', {
+          method: 'POST',
+          body: JSON.stringify({ current_password: $('dr-cur').value, duress_password: $('dr-new').value }),
+        });
+        toast('رمز اضطراری (Duress) با موفقیت تنظیم شد');
+        $('dr-cur').value = '';
+        $('dr-new').value = '';
+        loadVault();
+      } catch (err) { toast(err.message, 'err'); }
+    });
+  }
+  if ($('btn-dr-clear')) {
+    $('btn-dr-clear').addEventListener('click', async () => {
+      try {
+        await api('/api/opsec/duress/clear', { method: 'POST', body: JSON.stringify({}) });
+        toast('رمز اضطراری حذف شد');
+        loadVault();
+      } catch (err) { toast(err.message, 'err'); }
+    });
+  }
+
+  // --- 4. VLESS + XTLS-REALITY ANTI-DPI SERVER ---
+  async function loadReality() {
+    try {
+      const d = await api('/api/reality');
+      const st = d.status || {};
+      if ($('rl-status-pill')) {
+        $('rl-status-pill').className = `pill ${st.running ? 'pill-ok' : 'pill-muted'}`;
+        $('rl-status-pill').textContent = st.running ? `RUNNING :${st.listen_port}` : 'STOPPED';
+      }
+      if ($('rl-enabled')) $('rl-enabled').checked = !!st.enabled;
+      if ($('rl-exit')) $('rl-exit').value = st.exit_mode || 'active_chain_tor';
+      if ($('rl-host')) $('rl-host').value = st.server_host || '';
+      if ($('rl-port')) $('rl-port').value = st.listen_port || 8443;
+      if ($('rl-sni')) $('rl-sni').value = st.sni || 'www.microsoft.com';
+      if ($('rl-key-info')) $('rl-key-info').textContent = `PBK: ${(st.public_key || '—').slice(0, 18)}… · SID: ${st.short_id || '—'}${st.last_err ? ' · ERR: ' + st.last_err : ''}`;
+      const list = st.clients || [];
+      if ($('rl-clients-list')) {
+        $('rl-clients-list').innerHTML = list.length ? list.map((c) => `
+          <div class="check-row">
+            <div>
+              <strong>${esc(c.name)}</strong>
+              <span class="mono small muted" dir="ltr" style="margin-inline-start:8px">${esc(c.uuid)}</span>
+            </div>
+            <div class="row-actions">
+              <button type="button" class="btn btn-primary btn-xs" data-rl-exp="${esc(c.id)}" data-rl-name="${esc(c.name)}">Export vless:// &amp; QR</button>
+              <button type="button" class="btn btn-danger btn-xs" data-rl-del="${esc(c.id)}">×</button>
+            </div>
+          </div>`).join('') : `<div class="muted small">هنوز کلاینت Reality ساخته نشده است.</div>`;
+      }
+    } catch (_) {}
+  }
+  if ($('reality-form')) {
+    $('reality-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await api('/api/reality/save', {
+          method: 'POST',
+          body: JSON.stringify({
+            enabled: $('rl-enabled').checked,
+            listen_port: Number($('rl-port').value || 8443),
+            server_host: $('rl-host').value.trim(),
+            sni: $('rl-sni').value,
+            exit_mode: $('rl-exit').value,
+          }),
+        });
+        toast('سرور VLESS + XTLS-Reality بروزرسانی شد');
+        loadReality();
+      } catch (err) { toast(err.message, 'err'); }
+    });
+  }
+  if ($('btn-rl-regen')) {
+    $('btn-rl-regen').addEventListener('click', async () => {
+      if (!confirm('کلیدهای X25519 و Short ID مجدداً تولید شوند؟ (کلاینت‌های قبلی نیاز به لینک جدید خواهند داشت)')) return;
+      try {
+        await api('/api/reality/regen-keys', { method: 'POST', body: JSON.stringify({}) });
+        toast('کلیدهای X25519 جدید تولید شدند');
+        loadReality();
+      } catch (err) { toast(err.message, 'err'); }
+    });
+  }
+  if ($('btn-rl-cli-add')) {
+    $('btn-rl-cli-add').addEventListener('click', async () => {
+      const name = $('rl-cli-name').value.trim();
+      if (!name) return;
+      try {
+        await api('/api/reality/client/add', { method: 'POST', body: JSON.stringify({ name }) });
+        $('rl-cli-name').value = '';
+        toast(`کلاینت Reality «${name}» ساخته شد`);
+        loadReality();
+      } catch (err) { toast(err.message, 'err'); }
+    });
+  }
+  if ($('rl-clients-list')) {
+    $('rl-clients-list').addEventListener('click', async (e) => {
+      const exp = e.target.closest('[data-rl-exp]');
+      const del = e.target.closest('[data-rl-del]');
+      if (exp) {
+        try {
+          const r = await api('/api/reality/client/export', {
+            method: 'POST',
+            body: JSON.stringify({ id: exp.dataset.rlExp, host: $('rl-host').value.trim() }),
+          });
+          $('exp-title').textContent = `VLESS + Reality: ${exp.dataset.rlName}`;
+          $('exp-conf').value = r.uri || '';
+          if (r.qr_svg) {
+            $('exp-qr').innerHTML = r.qr_svg;
+            $('exp-qr').classList.remove('hidden');
+          } else {
+            $('exp-qr').classList.add('hidden');
+          }
+          $('export-modal').classList.remove('hidden');
+        } catch (err) { toast(err.message, 'err'); }
+      } else if (del) {
+        try {
+          await api('/api/reality/client/delete', { method: 'POST', body: JSON.stringify({ id: del.dataset.rlDel }) });
+          toast('کلاینت Reality حذف شد');
+          loadReality();
         } catch (err) { toast(err.message, 'err'); }
       }
     });

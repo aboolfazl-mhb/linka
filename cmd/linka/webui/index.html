@@ -117,6 +117,10 @@
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
           <span>DNS &amp; Sinkhole</span>
         </button>
+        <button class="nav-item" data-page="fleet">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
+          <span>ناوگان چندسروره (Fleet)</span>
+        </button>
 
         <div class="nav-group-lbl">امنیت و مانیتورینگ</div>
         <button class="nav-item" data-page="opsec">
@@ -449,10 +453,125 @@
         <!-- ACCESS SERVER -->
         <section id="page-access" class="page">
           <div class="toolbar">
-            <div class="muted small" data-i18n="access_desc">مدیریت سرورهای OpenVPN و WireGuard و کلاینت‌های اختصاصی</div>
+            <div class="muted small" data-i18n="access_desc">مدیریت سرورهای OpenVPN، WireGuard و VLESS+XTLS-Reality ضدسانسور</div>
             <button type="button" id="btn-access-new" class="btn btn-primary btn-sm" data-i18n="new_server">+ سرور جدید</button>
           </div>
           <div id="access-list" class="stack-lg"></div>
+
+          <!-- VLESS + XTLS-REALITY ANTI-DPI SERVER -->
+          <div class="panel" style="margin-top:16px">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">🛡️ سرور ضدسانسور VLESS + XTLS-Reality (Anti-DPI)</h2>
+                <p class="panel-sub">استتار کامل ترافیک روی TLS واقعی بدون نیاز به دامنه/گواهی، با اتصال مستقیم به زنجیره VPN → Tor</p>
+              </div>
+              <div class="row-actions">
+                <span id="rl-status-pill" class="pill pill-muted">STOPPED</span>
+                <button type="button" id="btn-rl-regen" class="btn btn-secondary btn-xs">↻ کلید X25519 جدید</button>
+              </div>
+            </div>
+            <form id="reality-form" class="form-stack">
+              <div class="grid-2" style="gap:10px">
+                <label class="switch-row" style="padding:8px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2)">
+                  <span>فعال‌سازی سرور VLESS + Reality</span>
+                  <input type="checkbox" id="rl-enabled" />
+                  <span class="switch-track"></span>
+                </label>
+                <div class="field" style="margin:0">
+                  <label>مسیر خروج کلاینت‌های Reality</label>
+                  <select id="rl-exit" class="input input-sm">
+                    <option value="active_chain_tor">🧅 زنجیره فعال VPN → Tor (:9050)</option>
+                    <option value="vpn">🛡 فقط VPN / زنجیره فعال (:17890)</option>
+                    <option value="direct">🌐 مستقیم (IP سرور)</option>
+                  </select>
+                </div>
+              </div>
+              <div class="grid-2" style="gap:10px">
+                <div class="field" style="margin:0">
+                  <label>آدرس عمومی سرور (IP/Domain برای لینک کلاینت)</label>
+                  <input id="rl-host" class="input input-sm mono" dir="ltr" placeholder="89.46.217.13" />
+                </div>
+                <div class="grid-2" style="gap:8px">
+                  <div class="field" style="margin:0">
+                    <label>پورت شنود</label>
+                    <input id="rl-port" type="number" class="input input-sm mono" dir="ltr" value="8443" min="1024" max="65535" />
+                  </div>
+                  <div class="field" style="margin:0">
+                    <label>دامنه استتار (SNI)</label>
+                    <select id="rl-sni" class="input input-sm" dir="ltr">
+                      <option value="www.microsoft.com">www.microsoft.com</option>
+                      <option value="www.apple.com">www.apple.com</option>
+                      <option value="www.cloudflare.com">www.cloudflare.com</option>
+                      <option value="dl.google.com">dl.google.com</option>
+                      <option value="www.amazon.com">www.amazon.com</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+              <div class="panel-foot" style="padding-top:4px;flex-wrap:wrap;gap:8px">
+                <span id="rl-key-info" class="mono small muted" dir="ltr">PBK: — · SID: —</span>
+                <button type="submit" class="btn btn-primary btn-sm">ذخیره و اعمال سرور Reality</button>
+              </div>
+            </form>
+            <div style="margin-top:12px;border-top:1px solid var(--border);padding-top:12px">
+              <div class="toolbar" style="margin-bottom:8px">
+                <strong>کلاینت‌های Reality (v2rayN / v2rayNG / Hiddify / Streisand)</strong>
+                <div class="row-actions">
+                  <input id="rl-cli-name" class="input input-sm" placeholder="نام کاربر جدید…" style="width:160px" />
+                  <button type="button" id="btn-rl-cli-add" class="btn btn-primary btn-xs">+ افزودن کلاینت</button>
+                </div>
+              </div>
+              <div id="rl-clients-list" class="check-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- MULTI-NODE FLEET CONTROL -->
+        <section id="page-fleet" class="page">
+          <div class="toolbar">
+            <div class="muted small">مدیریت متمرکز چندین سرور LINKA از یک پنل (وضعیت زنده، کاربران آنلاین، تعویض IP تور و Panic از راه دور)</div>
+            <button type="button" id="btn-fleet-probe" class="btn btn-primary btn-sm">↻ بررسی همه سرورها</button>
+          </div>
+          <div class="panel" style="margin-bottom:14px">
+            <div class="panel-head"><h2 class="panel-title">+ افزودن سرور ریموت LINKA</h2></div>
+            <form id="fleet-add-form" class="form-stack">
+              <div class="grid-2" style="gap:10px">
+                <div class="field" style="margin:0">
+                  <label>نام سرور</label>
+                  <input id="fl-name" class="input input-sm" required placeholder="مثلاً: VPS-Germany یا Local-Hub" />
+                </div>
+                <div class="field" style="margin:0">
+                  <label>آدرس پنل LINKA</label>
+                  <input id="fl-url" class="input input-sm mono" dir="ltr" required placeholder="https://89.46.217.13:8787" />
+                </div>
+              </div>
+              <div class="grid-2" style="gap:10px">
+                <div class="field" style="margin:0">
+                  <label>کلید API (از تنظیمات ← API Keys در سرور مقصد)</label>
+                  <input id="fl-key" type="password" class="input input-sm mono" dir="ltr" required placeholder="lk_..." />
+                </div>
+                <div class="grid-2" style="gap:8px">
+                  <div class="field" style="margin:0">
+                    <label>نقش سرور</label>
+                    <select id="fl-role" class="input input-sm" dir="ltr">
+                      <option value="edge">Edge (Access / Entry)</option>
+                      <option value="hub">Hub (Relay / Chain)</option>
+                      <option value="exit">Exit (Tor / Egress)</option>
+                    </select>
+                  </div>
+                  <div class="field" style="margin:0">
+                    <label>کد کشور</label>
+                    <input id="fl-country" class="input input-sm mono" dir="ltr" maxlength="2" placeholder="DE" />
+                  </div>
+                </div>
+              </div>
+              <div class="panel-foot" style="padding-top:4px">
+                <span class="small muted">ارتباط امن TLS با کلید Bearer اختصاصی</span>
+                <button type="submit" class="btn btn-primary btn-sm">+ اتصال سرور به ناوگان</button>
+              </div>
+            </form>
+          </div>
+          <div id="fleet-grid" class="cards-grid"></div>
         </section>
 
         <!-- MESH -->
@@ -1020,6 +1139,79 @@
                   <button type="submit" class="btn btn-primary btn-sm">Save &amp; Compile Hardening</button>
                 </div>
               </form>
+            </div>
+          </div>
+
+          <!-- DECOY TRAFFIC + ENCRYPTED VAULT + DURESS PASSWORD -->
+          <div class="grid-2" style="margin-top:14px">
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title">🎭 ترافیک جعلی و ضدتحلیل الگو (Decoy Traffic)</h2>
+                  <p class="panel-sub">تولید نویز تصادفی روی تونل VPN/Tor برای خنثی‌سازی تحلیل زمان‌بندی (Timing Correlation) — هرگز بدون VPN/Tor ارسال نمی‌شود</p>
+                </div>
+                <span id="decoy-pill" class="pill pill-muted">OFF</span>
+              </div>
+              <form id="decoy-form" class="form-stack">
+                <label class="switch-row">
+                  <span>فعال‌سازی تولید ترافیک جعلی در پس‌زمینه</span>
+                  <input type="checkbox" id="dc-enabled" />
+                  <span class="switch-track"></span>
+                </label>
+                <div class="grid-2" style="gap:10px">
+                  <div class="field" style="margin:0">
+                    <label>شدت نویز</label>
+                    <select id="dc-intensity" class="input input-sm">
+                      <option value="low">کم (هر ۳۰–۹۰ ثانیه)</option>
+                      <option value="medium">متوسط (هر ۱۲–۴۰ ثانیه)</option>
+                      <option value="high">بالا (هر ۵–۲۰ ثانیه)</option>
+                    </select>
+                  </div>
+                  <div class="field" style="margin:0">
+                    <label>مسیر عبور ترافیک جعلی</label>
+                    <select id="dc-route" class="input input-sm">
+                      <option value="auto">خودکار (Tor یا VPN فعال)</option>
+                      <option value="tor">فقط Tor (:9050)</option>
+                      <option value="vpn">فقط VPN (:17890)</option>
+                    </select>
+                  </div>
+                </div>
+                <div id="decoy-stats" class="kv-list"></div>
+                <div class="panel-foot" style="padding-top:4px">
+                  <button type="button" id="btn-decoy-burst" class="btn btn-secondary btn-sm">⚡ ارسال تست فوری</button>
+                  <button type="submit" class="btn btn-primary btn-sm">ذخیره تنظیمات Decoy</button>
+                </div>
+              </form>
+            </div>
+
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title">🔐 گاوصندوق رمزنگاری‌شده (AES-256-GCM) و رمز اضطراری</h2>
+                  <p class="panel-sub">رمزنگاری کل پیکربندی‌ها روی دیسک + رمز دوم (Duress) برای پاک‌سازی خاموش در شرایط اضطراری</p>
+                </div>
+                <span id="duress-pill" class="pill pill-muted">Duress OFF</span>
+              </div>
+              <div class="form-stack">
+                <div id="vault-info" class="kv-list"></div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap">
+                  <input id="vt-pass" type="password" class="input input-sm" placeholder="گذرواژه گاوصندوق (حداقل ۸ کاراکتر)…" style="flex:1" />
+                  <button type="button" id="btn-vt-seal" class="btn btn-primary btn-xs">🔒 رمزنگاری (Seal)</button>
+                  <button type="button" id="btn-vt-restore" class="btn btn-secondary btn-xs">🔓 بازیابی</button>
+                  <a id="btn-vt-dl" href="/api/opsec/vault/export" class="btn btn-secondary btn-xs">دانلود .enc</a>
+                </div>
+                <div style="border-top:1px solid var(--border);padding-top:10px">
+                  <div class="small" style="margin-bottom:6px"><strong>🚨 رمز ورود اضطراری (Duress Password):</strong> اگر با این رمز وارد پنل شوید، پنل عادی باز می‌شود ولی هم‌زمان در پس‌زمینه کل VPNها، Tor، زنجیره‌ها و لاگ‌ها به‌طور خاموش پاک می‌شوند.</div>
+                  <div class="grid-2" style="gap:8px;margin-bottom:8px">
+                    <input id="dr-cur" type="password" class="input input-sm" placeholder="رمز فعلی ادمین" />
+                    <input id="dr-new" type="password" class="input input-sm" placeholder="رمز اضطراری (حداقل ۶ کاراکتر)" />
+                  </div>
+                  <div class="row-actions" style="justify-content:flex-end">
+                    <button type="button" id="btn-dr-clear" class="btn btn-secondary btn-xs">حذف رمز اضطراری</button>
+                    <button type="button" id="btn-dr-set" class="btn btn-danger btn-xs">تنظیم رمز اضطراری</button>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </section>

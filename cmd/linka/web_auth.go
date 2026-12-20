@@ -45,6 +45,8 @@ type webAuthFile struct {
 	Username    string      `json:"username"`
 	Salt        string      `json:"salt"`
 	Hash        string      `json:"hash"`
+	DuressSalt  string      `json:"duress_salt,omitempty"`
+	DuressHash  string      `json:"duress_hash,omitempty"`
 	TOTPSecret  string      `json:"totp_secret,omitempty"`
 	TOTPEnabled bool        `json:"totp_enabled,omitempty"`
 	APIKeys     []webAPIKey `json:"api_keys,omitempty"`
@@ -232,6 +234,61 @@ func (a *webAuthManager) TOTPEnabled() bool {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
 	return a.creds.TOTPEnabled && a.creds.TOTPSecret != ""
+}
+
+func (a *webAuthManager) DuressEnabled() bool {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return a.creds.DuressHash != "" && a.creds.DuressSalt != ""
+}
+
+func (a *webAuthManager) VerifyDuress(username, password string) bool {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	if a.creds.DuressHash == "" || a.creds.DuressSalt == "" {
+		return false
+	}
+	if strings.TrimSpace(username) != a.creds.Username {
+		return false
+	}
+	got := hashPassword(password, a.creds.DuressSalt)
+	return subtle.ConstantTimeCompare([]byte(got), []byte(a.creds.DuressHash)) == 1
+}
+
+func (a *webAuthManager) SetDuressPassword(password string) error {
+	if len(password) < 6 || len(password) > 128 {
+		return errors.New("duress password must be 6–128 characters")
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if subtle.ConstantTimeCompare([]byte(hashPassword(password, a.creds.Salt)), []byte(a.creds.Hash)) == 1 {
+		return errors.New("duress password must differ from primary admin password")
+	}
+	creds := a.creds
+	salt := randomHex(16)
+	creds.DuressSalt = salt
+	creds.DuressHash = hashPassword(password, salt)
+	creds.UpdatedAt = time.Now().UTC()
+	if err := writeJSON(a.path, creds); err != nil {
+		return err
+	}
+	_ = os.Chmod(a.path, 0600)
+	a.creds = creds
+	return nil
+}
+
+func (a *webAuthManager) ClearDuressPassword() error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	creds := a.creds
+	creds.DuressSalt = ""
+	creds.DuressHash = ""
+	creds.UpdatedAt = time.Now().UTC()
+	if err := writeJSON(a.path, creds); err != nil {
+		return err
+	}
+	a.creds = creds
+	return nil
 }
 
 func (a *webAuthManager) SetupTOTP() (secret, uri string) {

@@ -798,3 +798,95 @@ func TestMultiHopVPNChain(t *testing.T) {
 		t.Fatalf("expected compiled profile to be removed on Delete")
 	}
 }
+
+func TestFleetDecoyVaultDuressAndReality(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "profiles")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Multi-Node Fleet Control against a mock remote LINKA node
+	mockRemote := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer lk_test_secret" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		switch r.URL.Path {
+		case "/api/overview":
+			_ = json.NewEncoder(w).Encode(map[string]any{"version": "1.28.5", "state": "active", "exit_mode": "vpn_tor", "tor_exit_ip": "185.220.101.1"})
+		case "/api/topology":
+			_ = json.NewEncoder(w).Encode(map[string]any{"online_users": 3, "total_users": 5})
+		default:
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": true})
+		}
+	}))
+	defer mockRemote.Close()
+
+	fm := newFleetManager(dir)
+	fn, err := fm.Add("DE-Node", mockRemote.URL, "lk_test_secret", "exit", "DE")
+	if err != nil || !fn.Online || fn.TorExitIP != "185.220.101.1" || fn.OnlineUsers != 3 {
+		t.Fatalf("fleet Add/Probe failed: %+v %v", fn, err)
+	}
+
+	// 2. Decoy Traffic config & normalization
+	dm := newDecoyManager(dir, nil)
+	defer dm.Close()
+	if err := dm.Save(decoyConfig{Enabled: false, Intensity: "high", RouteVia: "tor"}); err != nil {
+		t.Fatal("decoy Save:", err)
+	}
+	if st := dm.Status(); st.Config.Intensity != "high" || st.Config.MinDelaySec != 5 {
+		t.Fatalf("unexpected decoy status: %+v", st)
+	}
+
+	// 3. AES-256-GCM Encrypted Vault Seal + Wrong Passphrase Rejection + Restore
+	samplePath := filepath.Join(dir, "sample.json")
+	_ = os.WriteFile(samplePath, []byte(`{"secret":"ok"}`), 0600)
+	vm := newVaultManager(dir)
+	env, err := vm.Seal("MasterPass123!")
+	if err != nil || env.FileCount < 1 {
+		t.Fatalf("vault Seal failed: %+v %v", env, err)
+	}
+	if _, err := vm.Decrypt("WrongPass"); err == nil {
+		t.Fatal("expected Decrypt to fail with wrong passphrase")
+	}
+	_ = os.Remove(samplePath)
+	restored, err := vm.Restore("MasterPass123!")
+	if err != nil || restored < 1 {
+		t.Fatalf("vault Restore failed: n=%d err=%v", restored, err)
+	}
+	if b, err := os.ReadFile(samplePath); err != nil || string(b) != `{"secret":"ok"}` {
+		t.Fatalf("restored file mismatch: %v %q", err, string(b))
+	}
+
+	// 4. Duress Password verification & separation from primary password
+	auth, genPass, err := newWebAuth(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := auth.SetDuressPassword(genPass); err == nil {
+		t.Fatal("expected error when duress password equals primary password")
+	}
+	if err := auth.SetDuressPassword("Panic999!"); err != nil {
+		t.Fatal("SetDuressPassword:", err)
+	}
+	if !auth.DuressEnabled() || !auth.VerifyDuress("admin", "Panic999!") || auth.Verify("admin", "Panic999!") {
+		t.Fatal("duress verification failed")
+	}
+
+	// 5. VLESS + XTLS-Reality keypair, client creation, sing-box check & vless:// URI export
+	rm := newRealityManager(dir)
+	if rm.cfg.PublicKey == "" || rm.cfg.PrivateKey == "" || rm.cfg.ShortID == "" {
+		t.Fatalf("expected auto-generated Reality X25519 keys, got %+v", rm.cfg)
+	}
+	rcl, err := rm.AddClient("alice")
+	if err != nil || rcl.UUID == "" {
+		t.Fatalf("Reality AddClient failed: %+v %v", rcl, err)
+	}
+	if _, err := rm.compileLocked(); err != nil {
+		t.Fatalf("Reality compileLocked/sing-box check failed: %v", err)
+	}
+	uri, _, err := rm.ExportURI(rcl.ID, "89.46.217.13")
+	if err != nil || !strings.HasPrefix(uri, "vless://"+rcl.UUID+"@89.46.217.13:8443?") || !strings.Contains(uri, "security=reality") {
+		t.Fatalf("bad Reality URI: %q %v", uri, err)
+	}
+}

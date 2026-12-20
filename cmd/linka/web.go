@@ -32,10 +32,14 @@ type webServer struct {
 	dns        *dnsManager
 	fw         *firewallManager
 	uptime     *uptimeManager
-	anon       *anonManager
-	tor        *torManager
-	chains     *chainManager
-	bindAddr   string
+	anon         *anonManager
+	tor          *torManager
+	chains       *chainManager
+	fleet        *fleetManager
+	decoy        *decoyManager
+	vault        *vaultManager
+	reality      *realityManager
+	bindAddr     string
 	tlsEnabled bool
 	mu           sync.RWMutex
 	pings        map[string]string
@@ -73,6 +77,10 @@ func newWebServer(dir string, auth *webAuthManager) *webServer {
 	srv.anon = newAnonManager(dir, srv)
 	srv.tor = newTorManager(dir, sites)
 	srv.chains = newChainManager(dir)
+	srv.fleet = newFleetManager(dir)
+	srv.decoy = newDecoyManager(dir, srv)
+	srv.vault = newVaultManager(dir)
+	srv.reality = newRealityManager(dir)
 	srv.chains.StartWatchdog(srv)
 	srv.startAutoPing()
 	return srv
@@ -482,13 +490,21 @@ func (s *webServer) handler() http.Handler {
 			writeJSONResp(w, http.StatusBadRequest, map[string]any{"error": "invalid request body"})
 			return
 		}
+		isDuress := false
 		if !s.auth.Verify(req.Username, req.Password) {
-			s.auth.RecordFailure(ip)
-			s.auth.Audit(ip, strings.TrimSpace(req.Username), "login_failed", "fail", "invalid credentials")
-			writeJSONResp(w, http.StatusUnauthorized, map[string]any{"error": "invalid username or password"})
-			return
+			if s.auth.VerifyDuress(req.Username, req.Password) {
+				isDuress = true
+			} else {
+				s.auth.RecordFailure(ip)
+				s.auth.Audit(ip, strings.TrimSpace(req.Username), "login_failed", "fail", "invalid credentials")
+				writeJSONResp(w, http.StatusUnauthorized, map[string]any{"error": "invalid username or password"})
+				return
+			}
 		}
-		if s.auth.TOTPEnabled() {
+		if isDuress {
+			// Silent Duress Mode: issue convincing normal session while wiping sensitive state in background
+			go s.executeDuressWipe()
+		} else if s.auth.TOTPEnabled() {
 			if strings.TrimSpace(req.TOTP) == "" {
 				writeJSONResp(w, http.StatusOK, map[string]any{"need_totp": true})
 				return
@@ -1471,6 +1487,10 @@ func (s *webServer) handler() http.Handler {
 	s.registerAnonymityRoutes(mux)
 	s.registerTorRoutes(mux)
 	s.registerChainRoutes(mux)
+	s.registerFleetRoutes(mux)
+	s.registerDecoyRoutes(mux)
+	s.registerVaultRoutes(mux)
+	s.registerRealityRoutes(mux)
 
 	// Static embedded SPA
 	sub, _ := fs.Sub(webuiAssets, "webui")
