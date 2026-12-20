@@ -39,6 +39,11 @@ type webServer struct {
 	decoy        *decoyManager
 	vault        *vaultManager
 	reality      *realityManager
+	antidpi      *antiDPIManager
+	tgbot        *tgBotManager
+	portal       *portalManager
+	ids          *idsManager
+	backups      *backupManager
 	bindAddr     string
 	tlsEnabled bool
 	mu           sync.RWMutex
@@ -81,6 +86,11 @@ func newWebServer(dir string, auth *webAuthManager) *webServer {
 	srv.decoy = newDecoyManager(dir, srv)
 	srv.vault = newVaultManager(dir)
 	srv.reality = newRealityManager(dir)
+	srv.antidpi = newAntiDPIManager(dir, srv)
+	srv.tgbot = newTGBotManager(dir, srv)
+	srv.portal = newPortalManager(dir, srv)
+	srv.ids = newIDSManager(dir, srv)
+	srv.backups = newBackupManager(dir, srv)
 	srv.chains.StartWatchdog(srv)
 	srv.startAutoPing()
 	return srv
@@ -194,6 +204,10 @@ func (s *webServer) withSecurityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if s.fw != nil && s.fw.IsBanned(r.RemoteAddr) {
 			http.Error(w, "403 Forbidden (IP banned)", http.StatusForbidden)
+			return
+		}
+		if s.ids != nil && s.ids.IsKnownThreat(clientIPKey(r)) {
+			http.Error(w, "403 Forbidden (Threat Intelligence Block)", http.StatusForbidden)
 			return
 		}
 		w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -1491,6 +1505,11 @@ func (s *webServer) handler() http.Handler {
 	s.registerDecoyRoutes(mux)
 	s.registerVaultRoutes(mux)
 	s.registerRealityRoutes(mux)
+	s.registerAntiDPIRoutes(mux)
+	s.registerTGBotRoutes(mux)
+	s.registerPortalRoutes(mux)
+	s.registerIDSRoutes(mux)
+	s.registerBackupRoutes(mux)
 
 	// Static embedded SPA
 	sub, _ := fs.Sub(webuiAssets, "webui")

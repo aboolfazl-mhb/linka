@@ -890,3 +890,70 @@ func TestFleetDecoyVaultDuressAndReality(t *testing.T) {
 		t.Fatalf("bad Reality URI: %q %v", uri, err)
 	}
 }
+
+func TestAntiDPITGBotPortalIDSAndBackups(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "profiles")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Self-Healing Anti-DPI Engine
+	ad := newAntiDPIManager(dir, nil)
+	defer ad.Close()
+	if err := ad.Save(antiDPIConfig{Enabled: false, CheckIntervalS: 30, LatencySpikeMS: 1200, AutoHealChain: true}); err != nil {
+		t.Fatal("antiDPI Save:", err)
+	}
+	if st := ad.Status(); st.Config.CheckIntervalS != 30 || !st.Config.AutoHealChain {
+		t.Fatalf("unexpected antiDPI status: %+v", st)
+	}
+
+	// 2. Telegram Ops & User Bot command auth & config
+	tg := newTGBotManager(dir, nil)
+	defer tg.Close()
+	if err := tg.Save(tgBotConfig{Enabled: false, BotToken: "123:TEST", AdminChatIDs: []int64{42}, AllowUserPortal: true}); err != nil {
+		t.Fatal("tg Save:", err)
+	}
+	if !tg.isAdmin(42) || tg.isAdmin(99) {
+		t.Fatal("tg isAdmin mismatch")
+	}
+	if rep := tg.handleCommand(42, "/help"); !strings.Contains(rep, "/rotate") {
+		t.Fatalf("unexpected /help reply: %q", rep)
+	}
+
+	// 3. Accounting, Quota/Expiry Plans & Portal token
+	pm := newPortalManager(dir, nil)
+	defer pm.Close()
+	pl, err := pm.SavePlan(1, 2, 50.5, "2030-01-01", true, "VIP")
+	if err != nil || pl.QuotaGB != 50.5 || len(pl.Token) < 16 {
+		t.Fatalf("SavePlan failed: %+v %v", pl, err)
+	}
+	newTok, err := pm.RegenToken(1, 2)
+	if err != nil || newTok == pl.Token {
+		t.Fatalf("RegenToken failed: %q %v", newTok, err)
+	}
+
+	// 4. IDS/IPS & Threat IP detection
+	im := newIDSManager(dir, nil)
+	defer im.Close()
+	if isPublicBanCandidate("127.0.0.1") || isPublicBanCandidate("192.168.1.5") || !isPublicBanCandidate("203.0.113.55") {
+		t.Fatal("isPublicBanCandidate logic failed")
+	}
+
+	// 5. Encrypted Cloud Auto-Backup & Disaster Recovery
+	_ = os.WriteFile(filepath.Join(dir, "bk-test.json"), []byte(`{"ok":true}`), 0600)
+	mockSrv := &webServer{vault: newVaultManager(dir)}
+	bm := newBackupManager(dir, mockSrv)
+	defer bm.Close()
+	rec, err := bm.RunNow("BackupSecret99!")
+	if err != nil || rec.FileCount < 1 || rec.SizeBytes < 50 {
+		t.Fatalf("backup RunNow failed: %+v %v", rec, err)
+	}
+	_ = os.Remove(filepath.Join(dir, "bk-test.json"))
+	restored, err := bm.RestoreByID(rec.ID, "BackupSecret99!")
+	if err != nil || restored < 1 {
+		t.Fatalf("backup RestoreByID failed: n=%d err=%v", restored, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "bk-test.json")); err != nil {
+		t.Fatalf("expected bk-test.json restored: %v", err)
+	}
+}

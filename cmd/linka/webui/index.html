@@ -524,6 +524,33 @@
               <div id="rl-clients-list" class="check-list"></div>
             </div>
           </div>
+
+          <!-- ACCOUNTING, QUOTA/EXPIRY PLANS & USER SELF-SERVICE PORTAL -->
+          <div class="panel" style="margin-top:16px">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">📊 سامانه حسابداری، پلن حجمی/زمانی و پورتال اختصاصی کاربر</h2>
+                <p class="panel-sub">تعیین سقف حجم (GB)، تاریخ انقضا، قطع خودکار و لینک پورتال شخصی کاربر (<span class="mono" dir="ltr">/u/&lt;token&gt;</span>) بدون دسترسی به پنل ادمین</p>
+              </div>
+              <button type="button" id="btn-plans-refresh" class="btn btn-secondary btn-xs">بروزرسانی</button>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>کاربر</th>
+                    <th>وضعیت</th>
+                    <th>مصرف (GB)</th>
+                    <th>سقف حجم (GB)</th>
+                    <th>تاریخ انقضا</th>
+                    <th>پورتال اختصاصی</th>
+                    <th class="col-actions">ذخیره</th>
+                  </tr>
+                </thead>
+                <tbody id="plans-tbody"></tbody>
+              </table>
+            </div>
+          </div>
         </section>
 
         <!-- MULTI-NODE FLEET CONTROL -->
@@ -785,6 +812,29 @@
               <div class="panel-head"><h2 class="panel-title">Generated nftables Ruleset</h2></div>
               <pre id="fw-ruleset" class="logs-box mono" dir="ltr" style="max-height:260px"></pre>
             </div>
+          </div>
+
+          <!-- LIGHTWEIGHT IDS / IPS & THREAT INTELLIGENCE -->
+          <div class="panel" style="margin-top:14px">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">🚨 سامانه تشخیص و مسدودسازی نفوذ (IDS/IPS + Threat Feed)</h2>
+                <p class="panel-sub">پایش زنده لاگ‌های SSH و ورود پنل وب برای شناسایی Brute-Force و Ban خودکار + همگام‌سازی لیست IPهای مخرب جهانی</p>
+              </div>
+              <div class="row-actions">
+                <span id="ids-feed-pill" class="pill pill-info mono">Threat Feed: 0</span>
+                <button type="button" id="btn-ids-feed" class="btn btn-secondary btn-xs">↻ همگام‌سازی Threat Feed</button>
+                <button type="button" id="btn-ids-scan" class="btn btn-primary btn-xs">🔍 اسکن فوری لاگ‌ها</button>
+              </div>
+            </div>
+            <form id="ids-form" class="toolbar" style="margin-bottom:10px;gap:10px;flex-wrap:wrap">
+              <label class="switch-row" style="gap:6px"><span>IDS فعال</span><input type="checkbox" id="ids-en" checked /><span class="switch-track"></span></label>
+              <label class="switch-row" style="gap:6px"><span>Ban خودکار</span><input type="checkbox" id="ids-autoban" checked /><span class="switch-track"></span></label>
+              <label class="small">آستانه SSH: <input id="ids-ssh" type="number" class="input input-xs mono" dir="ltr" value="6" min="3" max="50" style="width:60px" /></label>
+              <label class="small">آستانه Web: <input id="ids-web" type="number" class="input input-xs mono" dir="ltr" value="8" min="3" max="50" style="width:60px" /></label>
+              <button type="submit" class="btn btn-primary btn-xs">ذخیره تنظیمات IDS</button>
+            </form>
+            <div id="ids-events-list" class="check-list" style="max-height:200px;overflow:auto"></div>
           </div>
         </section>
 
@@ -1214,6 +1264,29 @@
               </div>
             </div>
           </div>
+
+          <!-- SELF-HEALING ANTI-DPI ENGINE -->
+          <div class="panel" style="margin-top:14px">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">🛡️ موتور ضدسانسور و بازگردانی هوشمند (Self-Healing Anti-DPI Engine)</h2>
+                <p class="panel-sub">پایش مداوم اختلال DPI، پکت‌لاس و افت سرعت تونل و Reality + ترمیم خودکار زنجیره VPN و جابه‌جایی پورت</p>
+              </div>
+              <div class="row-actions">
+                <span id="adpi-pill" class="pill pill-ok">HEALTHY</span>
+                <button type="button" id="btn-adpi-probe" class="btn btn-primary btn-xs">⚡ بررسی فوری DPI</button>
+              </div>
+            </div>
+            <form id="adpi-form" class="toolbar" style="margin-bottom:10px;gap:10px;flex-wrap:wrap">
+              <label class="switch-row" style="gap:6px"><span>پایش خودکار</span><input type="checkbox" id="adpi-en" checked /><span class="switch-track"></span></label>
+              <label class="switch-row" style="gap:6px"><span>ترمیم خودکار زنجیره</span><input type="checkbox" id="adpi-heal" checked /><span class="switch-track"></span></label>
+              <label class="switch-row" style="gap:6px"><span>تغییر خودکار پورت Reality</span><input type="checkbox" id="adpi-port" /><span class="switch-track"></span></label>
+              <label class="small">بازه (ثانیه): <input id="adpi-iv" type="number" class="input input-xs mono" dir="ltr" value="45" min="15" max="600" style="width:65px" /></label>
+              <label class="small">آستانه پینگ (ms): <input id="adpi-ms" type="number" class="input input-xs mono" dir="ltr" value="1800" min="300" max="10000" style="width:75px" /></label>
+              <button type="submit" class="btn btn-primary btn-xs">ذخیره</button>
+            </form>
+            <div id="adpi-events" class="check-list" style="max-height:160px;overflow:auto"></div>
+          </div>
         </section>
 
         <!-- SETTINGS -->
@@ -1349,6 +1422,51 @@
                 <button type="submit" class="btn btn-primary btn-sm">Save Alert Settings</button>
               </div>
             </form>
+          </div>
+
+          <!-- TELEGRAM OPS & USER BOT + ENCRYPTED CLOUD AUTO-BACKUP -->
+          <div class="grid-2" style="margin-top:14px">
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title">🤖 ربات تلگرام ادمین و کاربران (Interactive Ops Bot)</h2>
+                  <p class="panel-sub">اجرای <span class="mono" dir="ltr">/status, /users, /rotate, /heal, /ban, /panic</span> برای ادمین و <span class="mono" dir="ltr">/my &lt;token&gt;</span> برای کاربران</p>
+                </div>
+                <span id="tg-bot-pill" class="pill pill-muted">OFF</span>
+              </div>
+              <form id="tgbot-form" class="form-stack">
+                <label class="switch-row"><span>فعال‌سازی ربات تعاملی تلگرام</span><input type="checkbox" id="tgb-en" /><span class="switch-track"></span></label>
+                <div class="field"><label>Bot Token (از @BotFather)</label><input id="tgb-tok" type="password" class="input input-sm mono" dir="ltr" placeholder="123456:ABC-DEF..." /></div>
+                <div class="field"><label>Admin Chat IDs (جدا شده با کاما)</label><input id="tgb-admins" class="input input-sm mono" dir="ltr" placeholder="123456789, 987654321" /></div>
+                <div class="field"><label>آدرس عمومی پنل (برای لینک پورتال کاربر)</label><input id="tgb-url" class="input input-sm mono" dir="ltr" placeholder="https://89.46.217.13:8787" /></div>
+                <label class="switch-row"><span>اجازه استعلام کاربر با دستور /my</span><input type="checkbox" id="tgb-portal" checked /><span class="switch-track"></span></label>
+                <div class="panel-foot" style="padding-top:4px">
+                  <button type="button" id="btn-tgb-test" class="btn btn-secondary btn-sm">تست اتصال ربات</button>
+                  <button type="submit" class="btn btn-primary btn-sm">ذخیره ربات تلگرام</button>
+                </div>
+              </form>
+            </div>
+
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title">☁️ بکاپ رمزنگاری‌شده خودکار (AES-256-GCM Backup)</h2>
+                  <p class="panel-sub">بکاپ‌گیری زمان‌بندی‌شده از کل سرور + ارسال خودکار فایل رمزنگاری‌شده به تلگرام و بازیابی یک‌کلیکی</p>
+                </div>
+                <button type="button" id="btn-bk-run" class="btn btn-primary btn-xs">🔒 بکاپ فوری</button>
+              </div>
+              <form id="backup-form" class="form-stack">
+                <label class="switch-row"><span>بکاپ خودکار زمان‌بندی‌شده</span><input type="checkbox" id="bk-en" /><span class="switch-track"></span></label>
+                <div class="grid-2" style="gap:8px">
+                  <div class="field" style="margin:0"><label>هر چند ساعت</label><input id="bk-hrs" type="number" class="input input-sm mono" dir="ltr" value="24" min="1" max="168" /></div>
+                  <div class="field" style="margin:0"><label>تعداد نگهداری محلی</label><input id="bk-keep" type="number" class="input input-sm mono" dir="ltr" value="5" min="1" max="30" /></div>
+                </div>
+                <div class="field" style="margin:0"><label>گذرواژه رمزنگاری بکاپ (حداقل ۸ کاراکتر)</label><input id="bk-pass" type="password" class="input input-sm" placeholder="برای حفظ گذرواژه قبلی خالی بگذارید" /></div>
+                <label class="switch-row"><span>ارسال خودکار فایل .enc به تلگرام ادمین</span><input type="checkbox" id="bk-tg" /><span class="switch-track"></span></label>
+                <button type="submit" class="btn btn-secondary btn-sm">ذخیره تنظیمات بکاپ</button>
+              </form>
+              <div id="bk-records-list" class="check-list" style="margin-top:10px;max-height:170px;overflow:auto"></div>
+            </div>
           </div>
         </section>
       </main>

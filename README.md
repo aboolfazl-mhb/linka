@@ -81,7 +81,12 @@ flowchart LR
 
 ## ⚡ نصب و راه‌اندازی سریع (Quick Start)
 
-### پیش‌نیازها (Ubuntu / Debian)
+### نصب تک‌خطی خودکار (Ubuntu / Debian)
+```bash
+curl -fsSL https://raw.githubusercontent.com/aboolfazl-mhb/linka/main/scripts/install.sh | sudo bash
+```
+
+### نصب دستی از سورس (Ubuntu / Debian)
 ```bash
 sudo apt update && sudo apt install -y golang-go tor openvpn wireguard-tools qrencode nftables curl
 ```

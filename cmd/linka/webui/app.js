@@ -322,20 +322,20 @@
     if (page === 'profiles') { loadProfiles(); loadChains(); startProfilesLiveTimer(); } else { stopProfilesLiveTimer(); }
     if (page === 'subscriptions') loadSubs();
     if (page === 'routing') { loadRouting(); loadSplit(); }
-    if (page === 'access') { loadAccess(); loadReality(); }
+    if (page === 'access') { loadAccess(); loadReality(); loadPlans(); }
     if (page === 'fleet') loadFleet();
     if (page === 'mesh') loadMesh();
     if (page === 'sites') loadSites();
     if (page === 'docker') loadDocker();
     if (page === 'dns') loadDNS();
-    if (page === 'firewall') loadFirewall();
+    if (page === 'firewall') { loadFirewall(); loadIDS(); }
     if (page === 'uptime') loadUptime();
     if (page === 'tor') loadTor();
     if (page === 'topology') { loadTopology(); syncTopoLiveTimer(); } else { stopTopoLiveTimer(); }
     if (page === 'insights') loadInsights();
     if (page === 'logs') loadLogs();
-    if (page === 'opsec') { loadOpsec(); loadLeaks(); loadAnon(); loadDecoy(); loadVault(); }
-    if (page === 'settings') { renderSettingsInfo(); load2FAAndKeys(); loadAlerts(); }
+    if (page === 'opsec') { loadOpsec(); loadLeaks(); loadAnon(); loadDecoy(); loadVault(); loadAntiDPI(); }
+    if (page === 'settings') { renderSettingsInfo(); load2FAAndKeys(); loadAlerts(); loadTGBot(); loadBackups(); }
   }
 
   function renderSparklineSVG(down, up) {
@@ -3910,6 +3910,279 @@
           loadReality();
         } catch (err) { toast(err.message, 'err'); }
       }
+    });
+  }
+
+  // --- 5. SELF-HEALING ANTI-DPI ENGINE ---
+  async function loadAntiDPI() {
+    try {
+      const d = await api('/api/opsec/antidpi');
+      const c = d.config || {};
+      if ($('adpi-pill')) {
+        const cls = d.health_state === 'healthy' ? 'pill-ok' : d.health_state === 'healing' ? 'pill-err' : 'pill-warn';
+        $('adpi-pill').className = `pill ${cls}`;
+        $('adpi-pill').textContent = `${(d.health_state || 'healthy').toUpperCase()}${d.proxy_ms > 0 ? ' · ' + d.proxy_ms + 'ms' : ''}`;
+      }
+      if ($('adpi-en')) $('adpi-en').checked = !!c.enabled;
+      if ($('adpi-heal')) $('adpi-heal').checked = !!c.auto_heal_chain;
+      if ($('adpi-port')) $('adpi-port').checked = !!c.auto_rotate_port;
+      if ($('adpi-iv')) $('adpi-iv').value = c.check_interval_sec || 45;
+      if ($('adpi-ms')) $('adpi-ms').value = c.latency_spike_ms || 1800;
+      const evs = d.events || [];
+      if ($('adpi-events')) {
+        $('adpi-events').innerHTML = evs.length ? evs.map((e) => `
+          <div class="check-row"><span class="small"><strong class="mono">${esc(e.at)}</strong> [${esc(e.kind)}] ${esc(e.detail)}</span><span class="pill pill-info small">${esc(e.action_taken || 'ok')}</span></div>`).join('')
+          : `<div class="muted small">هیچ اختلال DPI ثبت نشده است (آخرین بررسی: ${esc(d.last_check_at || '—')})</div>`;
+      }
+    } catch (_) {}
+  }
+  if ($('adpi-form')) {
+    $('adpi-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await api('/api/opsec/antidpi/save', {
+          method: 'POST',
+          body: JSON.stringify({
+            enabled: $('adpi-en').checked,
+            auto_heal_chain: $('adpi-heal').checked,
+            auto_rotate_port: $('adpi-port').checked,
+            auto_tor_fallback: true,
+            check_interval_sec: Number($('adpi-iv').value || 45),
+            latency_spike_ms: Number($('adpi-ms').value || 1800),
+          }),
+        });
+        toast('تنظیمات Anti-DPI ذخیره شد');
+        loadAntiDPI();
+      } catch (err) { toast(err.message, 'err'); }
+    });
+  }
+  if ($('btn-adpi-probe')) {
+    $('btn-adpi-probe').addEventListener('click', async () => {
+      try {
+        await api('/api/opsec/antidpi/probe', { method: 'POST', body: JSON.stringify({}) });
+        toast('بررسی Anti-DPI انجام شد');
+        loadAntiDPI();
+      } catch (err) { toast(err.message, 'err'); }
+    });
+  }
+
+  // --- 6. TELEGRAM OPS & USER BOT ---
+  async function loadTGBot() {
+    try {
+      const d = await api('/api/tgbot');
+      if ($('tg-bot-pill')) {
+        $('tg-bot-pill').className = `pill ${d.enabled && d.has_token ? 'pill-ok' : 'pill-muted'}`;
+        $('tg-bot-pill').textContent = d.enabled && d.has_token ? (d.bot_username ? '@' + d.bot_username : 'RUNNING') : 'OFF';
+      }
+      if ($('tgb-en')) $('tgb-en').checked = !!d.enabled;
+      if ($('tgb-admins')) $('tgb-admins').value = (d.admin_chat_ids || []).join(', ');
+      if ($('tgb-url')) $('tgb-url').value = d.public_panel_url || location.origin;
+      if ($('tgb-portal')) $('tgb-portal').checked = d.allow_user_portal !== false;
+    } catch (_) {}
+  }
+  if ($('tgbot-form')) {
+    $('tgbot-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await api('/api/tgbot/save', {
+          method: 'POST',
+          body: JSON.stringify({
+            enabled: $('tgb-en').checked,
+            bot_token: $('tgb-tok').value.trim(),
+            admin_chat_ids: $('tgb-admins').value.trim(),
+            public_panel_url: $('tgb-url').value.trim(),
+            allow_user_portal: $('tgb-portal').checked,
+          }),
+        });
+        $('tgb-tok').value = '';
+        toast('تنظیمات ربات تلگرام ذخیره شد');
+        loadTGBot();
+      } catch (err) { toast(err.message, 'err'); }
+    });
+  }
+  if ($('btn-tgb-test')) {
+    $('btn-tgb-test').addEventListener('click', async () => {
+      try {
+        const r = await api('/api/tgbot/test', { method: 'POST', body: JSON.stringify({}) });
+        toast(`ربات متصل است: @${r.username}`);
+        loadTGBot();
+      } catch (err) { toast(err.message, 'err'); }
+    });
+  }
+
+  // --- 7. ACCOUNTING, QUOTA/EXPIRY PLANS & USER PORTAL ---
+  async function loadPlans() {
+    try {
+      const d = await api('/api/plans');
+      const list = d.plans || [];
+      const tb = $('plans-tbody');
+      if (!tb) return;
+      if (!list.length) {
+        tb.innerHTML = `<tr><td colspan="7" class="muted" style="text-align:center;padding:18px">هنوز کاربری در Access Server ساخته نشده است.</td></tr>`;
+        return;
+      }
+      tb.innerHTML = list.map((p) => {
+        const portalURL = `${location.origin}/u/${p.token}`;
+        return `<tr data-plan-row="${p.server_id}:${p.client_id}">
+          <td><strong>${esc(p.client_name)}</strong><div class="mono small muted">${esc(p.server_name)} · ${esc(p.ip)}</div></td>
+          <td><span class="pill ${p.status === 'ONLINE' ? 'pill-ok' : (p.expired || p.exceeded) ? 'pill-err' : 'pill-muted'}">${esc(p.status)}</span></td>
+          <td class="mono" dir="ltr">${(p.used_gb || 0).toFixed(2)} GB</td>
+          <td><input type="number" step="0.5" min="0" class="input input-xs mono pl-quota" dir="ltr" value="${p.quota_gb || 0}" style="width:78px" title="0 = نامحدود" /></td>
+          <td><input type="date" class="input input-xs mono pl-exp" dir="ltr" value="${esc(p.expires_at || '')}" style="width:132px" /></td>
+          <td>
+            <div class="row-actions">
+              <a href="${esc(portalURL)}" target="_blank" rel="noopener" class="btn btn-secondary btn-xs">باز کردن</a>
+              <button type="button" class="btn btn-secondary btn-xs" data-pl-copy="${esc(portalURL)}">کپی لینک</button>
+            </div>
+          </td>
+          <td class="col-actions"><button type="button" class="btn btn-primary btn-xs" data-pl-save="${p.server_id}:${p.client_id}">ذخیره</button></td>
+        </tr>`;
+      }).join('');
+    } catch (_) {}
+  }
+  if ($('btn-plans-refresh')) $('btn-plans-refresh').addEventListener('click', loadPlans);
+  if ($('plans-tbody')) {
+    $('plans-tbody').addEventListener('click', async (e) => {
+      const cp = e.target.closest('[data-pl-copy]');
+      const sv = e.target.closest('[data-pl-save]');
+      if (cp) {
+        try { await navigator.clipboard.writeText(cp.dataset.plCopy); toast('لینک پورتال کپی شد'); } catch (_) { toast(cp.dataset.plCopy); }
+      } else if (sv) {
+        const [sid, cid] = sv.dataset.plSave.split(':').map(Number);
+        const tr = sv.closest('tr');
+        try {
+          await api('/api/plans/save', {
+            method: 'POST',
+            body: JSON.stringify({
+              server_id: sid,
+              client_id: cid,
+              quota_gb: Number(tr.querySelector('.pl-quota').value || 0),
+              expires_at: tr.querySelector('.pl-exp').value,
+              auto_disable: true,
+            }),
+          });
+          toast('پلن کاربر ذخیره شد');
+          loadPlans();
+        } catch (err) { toast(err.message, 'err'); }
+      }
+    });
+  }
+
+  // --- 8. IDS / IPS & THREAT INTELLIGENCE ---
+  async function loadIDS() {
+    try {
+      const d = await api('/api/ids');
+      const c = d.config || {};
+      if ($('ids-feed-pill')) $('ids-feed-pill').textContent = `Threat Feed: ${d.threat_feed_count || 0} IPs`;
+      if ($('ids-en')) $('ids-en').checked = !!c.enabled;
+      if ($('ids-autoban')) $('ids-autoban').checked = !!c.auto_ban;
+      if ($('ids-ssh')) $('ids-ssh').value = c.ssh_threshold || 6;
+      if ($('ids-web')) $('ids-web').value = c.web_threshold || 8;
+      const evs = d.events || [];
+      if ($('ids-events-list')) {
+        $('ids-events-list').innerHTML = evs.length ? evs.map((e) => `
+          <div class="check-row"><span class="small"><strong class="mono">${esc(e.at)}</strong> [${esc(e.source)}] <span class="mono c-err" dir="ltr">${esc(e.ip)}</span> — ${esc(e.reason)}</span><span class="pill ${e.banned ? 'pill-err' : 'pill-warn'}">${e.banned ? 'BANNED' : 'DETECTED'}</span></div>`).join('')
+          : `<div class="muted small">هیچ حمله Brute-Force شناسایی نشده است (آخرین اسکن: ${esc(d.last_scan_at || '—')})</div>`;
+      }
+    } catch (_) {}
+  }
+  if ($('ids-form')) {
+    $('ids-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await api('/api/ids/save', {
+          method: 'POST',
+          body: JSON.stringify({
+            enabled: $('ids-en').checked,
+            auto_ban: $('ids-autoban').checked,
+            ssh_threshold: Number($('ids-ssh').value || 6),
+            web_threshold: Number($('ids-web').value || 8),
+          }),
+        });
+        toast('تنظیمات IDS ذخیره شد');
+        loadIDS();
+      } catch (err) { toast(err.message, 'err'); }
+    });
+  }
+  if ($('btn-ids-scan')) {
+    $('btn-ids-scan').addEventListener('click', async () => {
+      try {
+        await api('/api/ids/scan', { method: 'POST', body: JSON.stringify({}) });
+        toast('اسکن لاگ‌های امنیتی انجام شد');
+        loadIDS();
+        loadFirewall();
+      } catch (err) { toast(err.message, 'err'); }
+    });
+  }
+  if ($('btn-ids-feed')) {
+    $('btn-ids-feed').addEventListener('click', async () => {
+      try {
+        const r = await api('/api/ids/sync-feed', { method: 'POST', body: JSON.stringify({}) });
+        toast(`${r.count} IP مخرب جهانی همگام‌سازی و مسدود شد`);
+        loadIDS();
+      } catch (err) { toast(err.message, 'err'); }
+    });
+  }
+
+  // --- 9. ENCRYPTED AUTO-BACKUP & DISASTER RECOVERY ---
+  async function loadBackups() {
+    try {
+      const d = await api('/api/backups');
+      if ($('bk-en')) $('bk-en').checked = !!d.enabled;
+      if ($('bk-hrs')) $('bk-hrs').value = d.schedule_hours || 24;
+      if ($('bk-keep')) $('bk-keep').value = d.keep_local || 5;
+      if ($('bk-tg')) $('bk-tg').checked = !!d.send_telegram;
+      const recs = d.records || [];
+      if ($('bk-records-list')) {
+        $('bk-records-list').innerHTML = recs.length ? recs.map((r) => `
+          <div class="check-row">
+            <div><strong class="mono small" dir="ltr">${esc(r.filename)}</strong><div class="small muted">${esc(r.at)} · ${r.file_count} files · ${fmtBytes(r.size_bytes)}${r.telegram_sent ? ' · ✈ Telegram' : ''}</div></div>
+            <div class="row-actions">
+              <a href="/api/backups/download?id=${esc(r.id)}" class="btn btn-secondary btn-xs">دانلود</a>
+              <button type="button" class="btn btn-danger btn-xs" data-bk-rest="${esc(r.id)}">بازیابی</button>
+            </div>
+          </div>`).join('') : `<div class="muted small">هنوز بکاپ رمزنگاری‌شده‌ای گرفته نشده است.</div>`;
+      }
+    } catch (_) {}
+  }
+  if ($('backup-form')) {
+    $('backup-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await api('/api/backups/save', {
+          method: 'POST',
+          body: JSON.stringify({
+            enabled: $('bk-en').checked,
+            schedule_hours: Number($('bk-hrs').value || 24),
+            keep_local: Number($('bk-keep').value || 5),
+            passphrase: $('bk-pass').value,
+            send_telegram: $('bk-tg').checked,
+          }),
+        });
+        $('bk-pass').value = '';
+        toast('تنظیمات بکاپ خودکار ذخیره شد');
+        loadBackups();
+      } catch (err) { toast(err.message, 'err'); }
+    });
+  }
+  if ($('btn-bk-run')) {
+    $('btn-bk-run').addEventListener('click', async () => {
+      try {
+        const r = await api('/api/backups/run', { method: 'POST', body: JSON.stringify({ passphrase: $('bk-pass').value }) });
+        toast(`بکاپ رمزنگاری‌شده ساخته شد: ${r.record.filename}`);
+        loadBackups();
+      } catch (err) { toast(err.message, 'err'); }
+    });
+  }
+  if ($('bk-records-list')) {
+    $('bk-records-list').addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-bk-rest]');
+      if (!b) return;
+      if (!confirm('این بکاپ رمزگشایی و روی سرور بازیابی شود؟')) return;
+      try {
+        const r = await api('/api/backups/restore', { method: 'POST', body: JSON.stringify({ id: b.dataset.bkRest, passphrase: $('bk-pass').value }) });
+        toast(`${r.restored} فایل با موفقیت بازیابی شد`);
+      } catch (err) { toast(err.message, 'err'); }
     });
   }
 
