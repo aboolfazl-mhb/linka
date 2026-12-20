@@ -90,8 +90,22 @@ sudo apt update && sudo apt install -y golang-go tor openvpn wireguard-tools qre
 ```bash
 git clone https://github.com/aboolfazl-mhb/linka.git
 cd linka
-go build -o linka .
-sudo install -m 755 linka /usr/local/bin/linka
+make build          # یا: go build -o linka ./cmd/linka
+sudo make install   # نصب در /usr/local/bin/linka
+```
+
+### 📂 ساختار پوشه‌های پروژه (Project Structure)
+```text
+linka/
+├── cmd/linka/        # سورس اصلی برنامه (VPN, Multi-Hop Chain, Tor, Access Server, Web API & Embedded UI)
+├── internal/mesh/    # ماژول شبکه WireGuard Mesh
+├── theme/            # تم و استایل رابط ترمینال (TUI)
+├── configs/          # فایل‌های نمونه کانفیگ و قوانین udev/TUN
+├── scripts/lab/      # اسکریپت‌های تست و آزمایشگاه شبکه
+├── docs/             # مستندات تکمیلی و لوگو
+├── Makefile          # دستورات سریع build / test / vet / install
+├── go.mod & go.sum   # وابستگی‌های Go
+└── README.md
 ```
 
 ### راه‌اندازی پنل وب به‌عنوان سرویس (HTTPS خودکار)
