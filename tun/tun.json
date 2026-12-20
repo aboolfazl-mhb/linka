@@ -1,0 +1,6 @@
+{
+ "log":{"level":"warn"},
+ "inbounds":[{"type":"tun","interface_name":"linka0","address":["172.30.255.1/30","fd45:4c49:4e4b::1/126"],"mtu":1400,"stack":"mixed","auto_route":true,"dns_mode":"disabled","route_exclude_address":["10.0.0.0/8","172.16.0.0/12","192.168.0.0/16","169.254.0.0/16","224.0.0.0/4","fc00::/7","fe80::/10","ff00::/8"]}],
+ "outbounds":[{"type":"socks","tag":"linka","server":"127.0.0.1","server_port":17890,"version":"5"}],
+ "route":{"final":"linka"}
+}

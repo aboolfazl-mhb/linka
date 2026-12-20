@@ -1,0 +1,5 @@
+{
+  "log": {"level": "info"},
+  "inbounds": [{"type": "mixed", "tag": "local", "listen": "127.0.0.1", "listen_port": 17890}],
+  "outbounds": [{"type": "direct", "tag": "direct"}]
+}

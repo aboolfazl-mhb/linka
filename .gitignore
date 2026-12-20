@@ -1,0 +1,34 @@
+# Backups & old release build artifacts
+.ui-backup*
+release1/
+tui02/
+insights-build/
+tun/box.tar.gz
+
+# Binaries & packages
+/linka
+*.bin
+*.exe
+*.deb
+*.tar.gz
+*.tgz
+
+# Runtime state, databases, secrets & logs
+*.db
+*.db-shm
+*.db-wal
+*.log
+*.jsonl
+*.key
+*.pem
+*.crt
+*.ovpn
+*.env
+.env*
+web-auth.json
+chains.json
+tor.json
+sites.json
+uptime.json
+alerts.json
+killswitch.nft

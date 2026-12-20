@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 218" width="1120" height="218" role="img" aria-labelledby="title">
+<title id="title">LINKA — Ubuntu network manager</title>
+<defs>
+ <linearGradient id="bg" x2="1" y2=".35"><stop stop-color="#0c1428"/><stop offset="1" stop-color="#102e42"/></linearGradient>
+ <linearGradient id="ink"><stop stop-color="#6be8cd"/><stop offset="1" stop-color="#70beff"/></linearGradient>
+ <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.25" fill="#81abc6" opacity=".23"/></pattern>
+ <g id="node"><circle r="12" fill="#102739" stroke="#65dfca" stroke-width="2"/><circle r="4" fill="#65dfca"/></g>
+</defs>
+<rect width="1120" height="218" rx="18" fill="url(#bg)"/>
+<rect x="522" width="580" height="218" fill="url(#grid)"/>
+<path d="M96 65 52 109l44 44 44-44z M77 109l19 19 33-33" stroke="url(#ink)" fill="none" stroke-width="9" stroke-linejoin="round"/>
+<g font-family="DejaVu Sans, sans-serif"><text x="171" y="120" font-size="74" font-weight="700" letter-spacing="8" fill="#f5faff">LINKA</text>
+<text x="177" y="154" fill="#96eada" font-size="16" letter-spacing="3">UBUNTU  /  NETWORK MANAGER</text></g>
+<g fill="none" stroke="url(#ink)" stroke-width="2.5"><path d="M585 109h71l61-61h68l61 61h77l59-59h71M656 109l61 61h68l61-61m77 0 59 59h71"/><path d="M656 109h190" stroke-dasharray="5 7"/></g>
+<use href="#node" x="656" y="109"/><use href="#node" x="752" y="48"/><use href="#node" x="752" y="170"/><use href="#node" x="1031" y="50"/><use href="#node" x="1031" y="168"/>
+<rect x="822" y="85" width="48" height="48" rx="10" fill="#102739" stroke="#83caff" stroke-width="3" transform="rotate(45 846 109)"/><path d="m833 101 9 8-9 8m13 0h13" fill="none" stroke="#91d4ff" stroke-width="3.5"/>
+</svg>

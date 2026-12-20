@@ -1,0 +1,1783 @@
+<!doctype html>
+<html lang="fa" dir="rtl" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LINKA — Control Panel</title>
+  <link rel="stylesheet" href="/app.css" />
+</head>
+<body>
+  <!-- Auth Gate -->
+  <div id="auth-screen" class="auth-screen hidden">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+        </div>
+        <div>
+          <div class="auth-title">LINKA</div>
+          <div class="auth-sub" data-i18n="login_sub">کنترل پنل شبکه، VPN و Mesh</div>
+        </div>
+      </div>
+
+      <form id="login-form" class="form-stack" autocomplete="on">
+        <div class="field">
+          <label for="login-user" data-i18n="username">نام کاربری</label>
+          <input id="login-user" name="username" type="text" required autocomplete="username" placeholder="admin" dir="ltr" />
+        </div>
+        <div class="field">
+          <label for="login-pass" data-i18n="password">رمز عبور</label>
+          <input id="login-pass" name="password" type="password" required autocomplete="current-password" placeholder="••••••••" dir="ltr" />
+        </div>
+        <div id="login-totp-wrap" class="field hidden">
+          <label for="login-totp">2FA Code (6-digit TOTP)</label>
+          <input id="login-totp" name="totp" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="123456" dir="ltr" class="mono" />
+        </div>
+        <div id="login-error" class="form-error hidden" role="alert"></div>
+        <button type="submit" id="login-submit" class="btn btn-primary btn-full" data-i18n="sign_in">ورود به پنل</button>
+      </form>
+
+      <div class="auth-footer">
+        <span id="auth-version" class="mono muted">v1.28.5</span>
+        <div class="auth-switches">
+          <button type="button" class="btn-ghost btn-xs" id="auth-lang-btn">EN</button>
+          <button type="button" class="btn-ghost btn-xs" id="auth-theme-btn" aria-label="Toggle theme">Theme</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- App Shell -->
+  <div id="app-shell" class="shell hidden">
+    <div id="drawer-backdrop" class="drawer-backdrop hidden"></div>
+
+    <aside id="sidebar" class="sidebar" aria-label="Primary Navigation">
+      <div class="sidebar-head">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+          </div>
+          <div>
+            <div class="brand-name">LINKA</div>
+            <div id="sidebar-ver" class="brand-ver mono">v1.28.5</div>
+          </div>
+        </div>
+        <button type="button" id="sidebar-close" class="icon-btn mobile-only" aria-label="Close menu">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <nav class="nav-list">
+        <div class="nav-group-lbl">VPN و ناشناسی</div>
+        <button class="nav-item active" data-page="dashboard">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+          <span data-i18n="nav_dashboard">داشبورد</span>
+        </button>
+        <button class="nav-item" data-page="profiles">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+          <span data-i18n="nav_vpn">سرورهای VPN</span>
+          <span id="badge-profiles" class="nav-count mono">0</span>
+        </button>
+        <button class="nav-item" data-page="tor">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg>
+          <span>Tor &amp; Onion VPN</span>
+        </button>
+        <button class="nav-item" data-page="subscriptions">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+          <span data-i18n="nav_subs">اشتراک‌ها</span>
+          <span id="badge-subs" class="nav-count mono">0</span>
+        </button>
+        <button class="nav-item" data-page="routing">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>
+          <span data-i18n="nav_routing">مسیریابی</span>
+          <span id="badge-routes" class="nav-count mono">0</span>
+        </button>
+        <button class="nav-item" data-page="access">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <span data-i18n="nav_access">Access Server</span>
+          <span id="badge-access" class="nav-count mono">0</span>
+        </button>
+        <button class="nav-item" data-page="mesh">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+          <span data-i18n="nav_mesh">شبکه Mesh</span>
+          <span id="badge-mesh" class="nav-count mono">0</span>
+        </button>
+
+        <div class="nav-group-lbl">وب، هاستینگ و سرور</div>
+        <button class="nav-item" data-page="sites">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+          <span data-i18n="nav_sites">وب‌سایت داخلی (cPanel)</span>
+          <span id="badge-sites" class="nav-count mono">0</span>
+        </button>
+        <button class="nav-item" data-page="docker">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+          <span>Docker Studio</span>
+        </button>
+        <button class="nav-item" data-page="dns">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+          <span>DNS &amp; Sinkhole</span>
+        </button>
+
+        <div class="nav-group-lbl">امنیت و مانیتورینگ</div>
+        <button class="nav-item" data-page="opsec">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          <span data-i18n="nav_opsec">OPSEC و ناشناسی</span>
+        </button>
+        <button class="nav-item" data-page="firewall">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <span>Firewall &amp; Ban</span>
+        </button>
+        <button class="nav-item" data-page="uptime">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          <span>Uptime Monitor</span>
+        </button>
+        <button class="nav-item" data-page="topology">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="18" r="3"/><line x1="7.5" y1="7.8" x2="10.4" y2="15.4"/><line x1="16.5" y1="7.8" x2="13.6" y2="15.4"/><line x1="8" y1="6" x2="16" y2="6"/></svg>
+          <span data-i18n="nav_topology">گراف شبکه</span>
+        </button>
+        <button class="nav-item" data-page="insights">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/></svg>
+          <span data-i18n="nav_insights">ترافیک برنامه‌ها</span>
+        </button>
+        <button class="nav-item" data-page="logs">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+          <span data-i18n="nav_logs">لاگ سرویس</span>
+        </button>
+        <button class="nav-item" data-page="settings">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span data-i18n="nav_settings">تنظیمات</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-foot">
+        <div class="sidebar-status">
+          <span id="side-dot" class="status-dot off"></span>
+          <div class="sidebar-status-text">
+            <div id="side-state" class="sidebar-state">آفلاین</div>
+            <div id="side-engine" class="mono muted small">sing-box</div>
+          </div>
+        </div>
+        <button type="button" id="logout-btn" class="icon-btn" title="Logout" aria-label="Logout">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+        </button>
+      </div>
+    </aside>
+
+    <div class="main-wrap">
+      <header class="topbar">
+        <div class="topbar-start">
+          <button type="button" id="menu-btn" class="icon-btn mobile-only" aria-label="Open menu">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <h1 id="page-title" class="page-title" data-i18n="nav_dashboard">داشبورد</h1>
+        </div>
+        <div class="topbar-end">
+          <span id="top-status-pill" class="pill pill-muted">
+            <span class="dot"></span>
+            <span id="top-status-text">آفلاین</span>
+          </span>
+          <button type="button" id="btn-panic" class="btn btn-sm btn-danger" title="Emergency Disconnect (TUN + Smart + VPN)">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            <span data-i18n="panic_btn">قطع اضطراری</span>
+          </button>
+          <button type="button" id="btn-import-open" class="btn btn-sm btn-primary">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <span data-i18n="import_btn">ایمپورت</span>
+          </button>
+          <button type="button" id="lang-toggle" class="btn-ghost btn-sm mono" title="Language">EN</button>
+          <button type="button" id="theme-toggle" class="icon-btn" title="Theme" aria-label="Toggle theme">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <main id="content" class="content">
+        <!-- DASHBOARD -->
+        <section id="page-dashboard" class="page active">
+          <!-- 1-CLICK FINAL EXIT MODE SWITCHER -->
+          <div class="panel exit-switcher-panel">
+            <div class="panel-head" style="margin-bottom:10px">
+              <div>
+                <h2 class="panel-title">انتخاب سریع مسیر خروج و IP نهایی</h2>
+                <p class="panel-sub" id="exit-path-desc">با یک کلیک مشخص کنید IP نهایی شما مستقیم (سرور)، VPN، Tor یا VPN+Tor باشد</p>
+              </div>
+              <div class="row-actions">
+                <select id="exit-vpn-select" class="input input-sm" dir="ltr" style="width:180px" title="VPN Server"></select>
+                <button type="button" id="btn-chain-open-dash" class="btn btn-primary btn-sm">🔗 زنجیره VPN → Tor</button>
+                <button type="button" id="btn-exit-newip" class="btn btn-secondary btn-sm">↻ تغییر IP</button>
+              </div>
+            </div>
+            <div class="exit-mode-grid" id="exit-mode-grid">
+              <button type="button" class="exit-card" data-exit-mode="direct">
+                <div class="exit-card-title">🌐 مستقیم (IP سرور)</div>
+                <div class="exit-card-sub">بدون VPN و بدون Tor · حداکثر سرعت</div>
+              </button>
+              <button type="button" class="exit-card" data-exit-mode="vpn">
+                <div class="exit-card-title">🛡 فقط VPN (سریع)</div>
+                <div class="exit-card-sub">خروج از سرور VPN انتخاب‌شده · پورت 17890</div>
+              </button>
+              <button type="button" class="exit-card" data-exit-mode="tor">
+                <div class="exit-card-title">🧅 فقط Tor (۳ پرش ناشناس)</div>
+                <div class="exit-card-sub">IP نهایی = Exit Node تور · پورت 17890</div>
+              </button>
+              <button type="button" class="exit-card" data-exit-mode="vpn_tor">
+                <div class="exit-card-title">🔒 VPN → Tor (حداکثر OPSEC)</div>
+                <div class="exit-card-sub">نامرئی برای ISP + خروجی Tor · پورت 9050</div>
+              </button>
+            </div>
+            <div class="exit-live-bar">
+              <span id="exit-live-chain" class="mono small" dir="ltr">You → Server Direct</span>
+              <div class="row-actions">
+                <span id="exit-tor-rot-pill" class="pill pill-ok mono hidden" title="تغییر خودکار دوره‌ای IP تور">↻ Tor IP</span>
+                <span id="exit-live-port" class="pill pill-info mono" dir="ltr">Proxy: 127.0.0.1:17890</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="hero-panel">
+            <div class="hero-main">
+              <div class="hero-kicker">
+                <span id="hero-dot" class="status-dot off"></span>
+                <span id="hero-state-lbl" data-i18n="conn_status">وضعیت اتصال</span>
+                <span id="hero-proto" class="tag mono">—</span>
+              </div>
+              <div id="hero-profile" class="hero-profile">—</div>
+              <div class="hero-meta">
+                <span><span class="muted" data-i18n="uptime">آپتایم:</span> <strong id="hero-since" class="mono" dir="ltr">—</strong></span>
+                <span><span class="muted" data-i18n="tcp_ping">پینگ:</span> <strong id="hero-ping" class="mono" dir="ltr">—</strong></span>
+                <span><span class="muted" data-i18n="quality">کیفیت:</span> <strong id="hero-quality" class="mono" dir="ltr">—</strong></span>
+              </div>
+            </div>
+            <div class="hero-controls">
+              <label class="switch-row">
+                <span data-i18n="system_tun">تونل سیستمی (TUN)</span>
+                <input type="checkbox" id="toggle-tun" />
+                <span class="switch-track"></span>
+              </label>
+              <label class="switch-row">
+                <span data-i18n="smart_mode">حالت هوشمند (Smart)</span>
+                <input type="checkbox" id="toggle-smart" />
+                <span class="switch-track"></span>
+              </label>
+              <div class="hero-actions">
+                <button type="button" id="btn-hero-disconnect" class="btn btn-danger btn-sm hidden" data-i18n="disconnect">قطع اتصال</button>
+                <button type="button" id="btn-hero-servers" class="btn btn-secondary btn-sm" data-i18n="choose_server">انتخاب سرور</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title" data-i18n="live_traffic">ترافیک زنده</h2>
+                  <p class="panel-sub" data-i18n="live_traffic_sub">پایش لحظه‌ای پروکسی محلی</p>
+                </div>
+                <div class="traffic-totals mono" dir="ltr">
+                  <span class="c-info">↓ <span id="tot-down">0 B</span></span>
+                  <span class="c-sec">↑ <span id="tot-up">0 B</span></span>
+                </div>
+              </div>
+              <div id="live-chart" class="chart-box" dir="ltr"></div>
+              <div class="panel-foot mono small muted" dir="ltr">
+                <span>↓ <span id="rate-down">0 B/s</span></span>
+                <span>↑ <span id="rate-up">0 B/s</span></span>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title" data-i18n="weekly_traffic">مصرف ۷ روز اخیر</h2>
+                  <p class="panel-sub" data-i18n="weekly_traffic_sub">مجموع دانلود و آپلود روزانه</p>
+                </div>
+              </div>
+              <div id="days-chart" class="bars-list"></div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title" data-i18n="network_identity">هویت شبکه (IP)</h2>
+                  <p class="panel-sub" data-i18n="network_identity_sub">مسیر سیستم و خروجی پروکسی</p>
+                </div>
+                <div class="btn-group">
+                  <button type="button" id="btn-ip-mask" class="btn-ghost btn-xs" data-i18n="reveal">نمایش</button>
+                  <button type="button" id="btn-ip-refresh" class="btn-ghost btn-xs" data-i18n="refresh">بروزرسانی</button>
+                </div>
+              </div>
+              <div id="identity-body" class="kv-list">
+                <div class="muted small" data-i18n="loading">در حال بارگذاری…</div>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title" data-i18n="system_doctor">عیب‌یابی سیستم (Doctor)</h2>
+                  <p class="panel-sub" data-i18n="system_doctor_sub">بررسی موتور، DNS و سرویس‌ها</p>
+                </div>
+                <button type="button" id="btn-doctor-run" class="btn-ghost btn-xs" data-i18n="run_check">اجرای بررسی</button>
+              </div>
+              <div id="doctor-body" class="check-list">
+                <div class="muted small" data-i18n="loading">در حال بارگذاری…</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- PROFILES / VPN -->
+        <section id="page-profiles" class="page">
+          <!-- MULTI-HOP VPN CHAIN -> TOR PANEL -->
+          <div class="panel" style="margin-bottom:14px">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">🔗 استودیو زنجیره اتصال (Multi-Hop VPN → Tor)</h2>
+                <p class="panel-sub">عبور ترافیک از ۲ تا ۵ سرور VPN چندکشوری و خروج نهایی از شبکه Tor با تست سلامت هر Hop و امتیاز OPSEC</p>
+              </div>
+              <div class="row-actions">
+                <button type="button" id="btn-chain-auto" class="btn btn-secondary btn-sm" title="انتخاب خودکار ۳ سرور سریع از کشورهای مختلف + Tor">⚡ ساخت خودکار (3-Hop + Tor)</button>
+                <button type="button" id="btn-chain-open" class="btn btn-primary btn-sm">+ ساخت زنجیره جدید</button>
+              </div>
+            </div>
+            <div id="chains-grid" class="chains-grid">
+              <div class="muted small">هنوز زنجیره‌ای ساخته نشده است. روی «⚡ ساخت خودکار» یا «+ ساخت زنجیره جدید» کلیک کنید.</div>
+            </div>
+          </div>
+
+          <div class="toolbar">
+            <div class="seg-tabs" id="profile-tabs">
+              <button class="seg active" data-cat="all" data-i18n="cat_all">همه</button>
+              <button class="seg" data-cat="v2ray">V2Ray</button>
+              <button class="seg" data-cat="proxy" data-i18n="cat_proxy">پروکسی</button>
+              <button class="seg" data-cat="other" data-i18n="cat_other">سایر</button>
+              <button class="seg" data-cat="starred" data-i18n="cat_starred">منتخب</button>
+            </div>
+            <div class="toolbar-actions">
+              <label class="switch-row" style="gap:6px;padding:3px 9px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2);font-size:12px" title="بروزرسانی خودکار پینگ همه سرورها هر ۶۰ ثانیه">
+                <span id="auto-ping-status" class="mono small">پینگ خودکار: فعال</span>
+                <input type="checkbox" id="toggle-auto-ping" checked />
+                <span class="switch-track"></span>
+              </label>
+              <input id="profile-search" class="input input-sm" type="search" placeholder="جستجو..." data-i18n-ph="search_ph" />
+              <button type="button" id="btn-sort-ping" class="btn btn-secondary btn-sm" data-i18n="sort_ping">مرتب‌سازی پینگ</button>
+              <button type="button" id="btn-ping-all" class="btn btn-secondary btn-sm" data-i18n="ping_all">تست پینگ همه</button>
+              <button type="button" id="btn-compose-open" class="btn btn-primary btn-sm">+ Multi-Hop / URLTest</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th data-i18n="col_profile">پروفایل</th>
+                  <th data-i18n="col_proto">پروتکل</th>
+                  <th data-i18n="col_ping">پینگ TCP</th>
+                  <th data-i18n="col_score">امتیاز</th>
+                  <th class="col-actions" data-i18n="col_actions">عملیات</th>
+                </tr>
+              </thead>
+              <tbody id="profiles-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- SUBSCRIPTIONS -->
+        <section id="page-subscriptions" class="page">
+          <div id="subs-list" class="cards-grid"></div>
+        </section>
+
+        <!-- ROUTING -->
+        <section id="page-routing" class="page">
+          <div class="toolbar">
+            <div class="muted small" data-i18n="routing_desc">مدیریت IPهای مجازی (VIP) و شنونده‌های اختصاصی روی پورت 17890</div>
+            <div class="toolbar-actions">
+              <button type="button" id="btn-route-add" class="btn btn-primary btn-sm" data-i18n="add_vip">+ افزودن VIP</button>
+              <button type="button" id="btn-route-assign" class="btn btn-secondary btn-sm" data-i18n="assign_all">تخصیص خودکار همه</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Virtual IP</th>
+                  <th data-i18n="col_profile">پروفایل</th>
+                  <th data-i18n="col_status">وضعیت</th>
+                  <th data-i18n="col_traffic">ترافیک</th>
+                  <th data-i18n="col_scope">کاربر / اپ / پیر</th>
+                  <th class="col-actions" data-i18n="col_actions">عملیات</th>
+                </tr>
+              </thead>
+              <tbody id="routing-tbody"></tbody>
+            </table>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">Split-Tunneling &amp; Smart Filtering</h2>
+                <p class="panel-sub">Domain / GeoIP / Ad-Block rules compiled to sing-box route overlay</p>
+              </div>
+              <button type="button" id="btn-split-save" class="btn btn-primary btn-sm">Save &amp; Compile</button>
+            </div>
+            <div class="toolbar">
+              <label class="switch-row"><span>Ad-Block (Trackers/Ads)</span><input type="checkbox" id="sp-adblock" /><span class="switch-track"></span></label>
+              <label class="switch-row"><span>Bypass Private LAN</span><input type="checkbox" id="sp-lan" checked /><span class="switch-track"></span></label>
+              <label class="switch-row"><span>Bypass .ir Domains</span><input type="checkbox" id="sp-ir" /><span class="switch-track"></span></label>
+            </div>
+            <div class="toolbar">
+              <div class="toolbar-actions">
+                <select id="sp-kind" class="input input-sm" dir="ltr" style="width:140px">
+                  <option value="domain_suffix">domain_suffix</option>
+                  <option value="domain">domain</option>
+                  <option value="ip_cidr">ip_cidr</option>
+                </select>
+                <input id="sp-val" class="input input-sm mono" dir="ltr" placeholder="example.com or 1.2.3.0/24" />
+                <select id="sp-act" class="input input-sm" dir="ltr" style="width:110px">
+                  <option value="proxy">Proxy</option>
+                  <option value="direct">Direct</option>
+                  <option value="block">Block</option>
+                </select>
+                <button type="button" id="btn-sp-add" class="btn btn-secondary btn-sm">+ Add Rule</button>
+              </div>
+            </div>
+            <div id="sp-rules-list" class="check-list"></div>
+          </div>
+        </section>
+
+        <!-- ACCESS SERVER -->
+        <section id="page-access" class="page">
+          <div class="toolbar">
+            <div class="muted small" data-i18n="access_desc">مدیریت سرورهای OpenVPN و WireGuard و کلاینت‌های اختصاصی</div>
+            <button type="button" id="btn-access-new" class="btn btn-primary btn-sm" data-i18n="new_server">+ سرور جدید</button>
+          </div>
+          <div id="access-list" class="stack-lg"></div>
+        </section>
+
+        <!-- MESH -->
+        <section id="page-mesh" class="page">
+          <div class="toolbar">
+            <div class="muted small" data-i18n="mesh_desc">شبکه‌های خصوصی WireGuard Mesh همتا‌به‌همتا</div>
+            <button type="button" id="btn-mesh-new" class="btn btn-primary btn-sm" data-i18n="new_mesh">+ شبکه Mesh جدید</button>
+          </div>
+          <div id="mesh-list" class="cards-grid"></div>
+        </section>
+
+        <!-- INTERNAL WEBSITES & WEB SERVICES -->
+        <section id="page-sites" class="page">
+          <div class="toolbar">
+            <div class="muted small" data-i18n="sites_desc">میزبانی خودکار وب‌سایت روی IP داخلی با وب‌سرور، فایل‌منیجر و ثبت خودکار VIP</div>
+            <button type="button" id="btn-site-new" class="btn btn-primary btn-sm" data-i18n="new_site">+ وب‌سایت جدید</button>
+          </div>
+          <div id="sites-list" class="cards-grid"></div>
+          <input id="site-zip-input" type="file" accept=".zip" style="display:none" />
+          <div id="vip-services-wrap" class="panel hidden">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">Access Server VIP Web Services</h2>
+                <p class="panel-sub">Private HTTP services published to VPN clients on internal VIPs</p>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead><tr><th>Service</th><th>Server</th><th>VIP</th><th>Target</th><th>ACL</th><th>Status</th></tr></thead>
+                <tbody id="vip-services-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- DOCKER STUDIO -->
+        <section id="page-docker" class="page">
+          <div class="toolbar">
+            <div class="toolbar-actions">
+              <span id="dk-status-pill" class="pill pill-muted">Checking…</span>
+              <span id="dk-hint" class="small mono muted" dir="ltr"></span>
+            </div>
+            <button type="button" id="btn-dk-refresh" class="btn btn-primary btn-sm" data-i18n="refresh">بروزرسانی</button>
+          </div>
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">Docker Containers</h2>
+                <p class="panel-sub">Start, stop, inspect live logs, or publish any exposed port to cPanel Reverse Proxy with 1 click</p>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead><tr><th>Container</th><th>Image</th><th>State</th><th>Ports</th><th>CPU / Mem</th><th class="col-actions">Actions</th></tr></thead>
+                <tbody id="dk-containers-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="panel">
+              <div class="panel-head"><h2 class="panel-title">Docker Networks &amp; Bridges</h2></div>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead><tr><th>Name</th><th>Driver</th><th>Scope</th><th>ID</th></tr></thead>
+                  <tbody id="dk-nets-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="panel">
+              <div class="panel-head">
+                <h2 class="panel-title" id="dk-logs-title">Container Logs</h2>
+              </div>
+              <pre id="dk-logs-box" class="logs-box mono" dir="ltr" style="max-height:280px">Select "Logs" on any container…</pre>
+            </div>
+          </div>
+        </section>
+
+        <!-- INTERNAL DNS & AD SINKHOLE -->
+        <section id="page-dns" class="page">
+          <div class="toolbar">
+            <div class="toolbar-actions">
+              <span id="dns-status-pill" class="pill pill-muted">OFF</span>
+              <input id="dns-test-dom" class="input input-sm mono" dir="ltr" placeholder="linka.lan or doubleclick.net" style="width:220px" />
+              <button type="button" id="btn-dns-test" class="btn btn-secondary btn-sm">Test Lookup</button>
+            </div>
+            <button type="button" id="btn-dns-refresh" class="btn btn-secondary btn-sm" data-i18n="refresh">بروزرسانی</button>
+          </div>
+          <div class="cp-kpi-grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:14px" id="dns-kpis"></div>
+          <div class="grid-2">
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title">Internal DNS Server &amp; Sinkhole</h2>
+                  <p class="panel-sub">Real RFC 1035 UDP DNS resolver with custom .lan domains &amp; Ad/Tracker blocking</p>
+                </div>
+              </div>
+              <form id="dns-form" class="form-stack">
+                <label class="switch-row">
+                  <span>Enable UDP DNS Server</span>
+                  <input type="checkbox" id="dns-enabled" />
+                  <span class="switch-track"></span>
+                </label>
+                <div class="grid-2" style="gap:10px">
+                  <div class="field">
+                    <label>Bind Address:Port</label>
+                    <input id="dns-bind" class="input mono" dir="ltr" value="0.0.0.0:1053" />
+                  </div>
+                  <div class="field">
+                    <label>Upstream DNS Forwarder</label>
+                    <input id="dns-upstream" class="input mono" dir="ltr" value="1.1.1.1:53" />
+                  </div>
+                </div>
+                <div class="grid-2" style="gap:10px">
+                  <label class="switch-row">
+                    <span>Ad &amp; Tracker Sinkhole (0.0.0.0)</span>
+                    <input type="checkbox" id="dns-adblock" />
+                    <span class="switch-track"></span>
+                  </label>
+                  <label class="switch-row">
+                    <span>Auto-Resolve Hosted Sites (*.lan)</span>
+                    <input type="checkbox" id="dns-autosites" />
+                    <span class="switch-track"></span>
+                  </label>
+                </div>
+                <div class="field">
+                  <label>Custom Local DNS Records (domain = IPv4, one per line)</label>
+                  <textarea id="dns-records" rows="4" class="input mono" dir="ltr" style="font-size:12px" placeholder="portal.lan = 192.168.114.129"></textarea>
+                </div>
+                <div class="field">
+                  <label>Custom Blocked Domains (one per line)</label>
+                  <textarea id="dns-blocked" rows="2" class="input mono" dir="ltr" style="font-size:12px" placeholder="ads.example.com"></textarea>
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm">Save &amp; Apply DNS</button>
+              </form>
+            </div>
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title">Live DNS Query Log</h2>
+                  <p class="panel-sub" id="dns-auto-note">Recent real UDP queries handled by LINKA DNS</p>
+                </div>
+              </div>
+              <div class="table-wrap" style="max-height:380px;overflow:auto">
+                <table class="data-table">
+                  <thead><tr><th>Time</th><th>Client</th><th>Domain</th><th>Action</th><th>Answer</th><th>ms</th></tr></thead>
+                  <tbody id="dns-logs-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- INTERACTIVE SERVER FIREWALL & IP BAN -->
+        <section id="page-firewall" class="page">
+          <div class="toolbar">
+            <div class="toolbar-actions">
+              <span id="fw-nft-pill" class="pill pill-info">HTTP + nftables</span>
+              <span id="fw-nft-note" class="small muted"></span>
+            </div>
+            <button type="button" id="btn-fw-refresh" class="btn btn-secondary btn-sm" data-i18n="refresh">بروزرسانی</button>
+          </div>
+          <div class="grid-2">
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title">Instant IP Ban List</h2>
+                  <p class="panel-sub">Immediately rejects banned IPs on LINKA Web Panel &amp; Hosted Sites + compiles nftables drop rules</p>
+                </div>
+              </div>
+              <form id="fw-ban-form" class="toolbar" style="margin-bottom:10px;gap:8px">
+                <input id="fw-ban-ip" class="input input-sm mono" dir="ltr" placeholder="192.168.1.55" required style="width:150px" />
+                <input id="fw-ban-reason" class="input input-sm" placeholder="Reason (e.g. Brute force)" style="flex:1" />
+                <button type="submit" class="btn btn-danger btn-sm">Ban IP</button>
+              </form>
+              <div id="fw-banned-list" class="check-list" style="max-height:240px;overflow:auto"></div>
+            </div>
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title">Port Firewall Rules (nftables)</h2>
+                  <p class="panel-sub">Define TCP/UDP accept or drop rules</p>
+                </div>
+              </div>
+              <div class="toolbar" style="margin-bottom:10px;gap:6px">
+                <select id="fwr-proto" class="input input-sm" dir="ltr" style="width:80px"><option value="tcp">TCP</option><option value="udp">UDP</option></select>
+                <input id="fwr-port" type="number" class="input input-sm mono" dir="ltr" placeholder="Port" min="1" max="65535" style="width:90px" />
+                <select id="fwr-act" class="input input-sm" dir="ltr" style="width:95px"><option value="drop">DROP</option><option value="accept">ACCEPT</option></select>
+                <input id="fwr-note" class="input input-sm" placeholder="Note" style="flex:1" />
+                <button type="button" id="btn-fwr-add" class="btn btn-secondary btn-sm">+ Add</button>
+              </div>
+              <div id="fw-rules-list" class="check-list" style="max-height:170px;overflow:auto;margin-bottom:8px"></div>
+              <button type="button" id="btn-fwr-save" class="btn btn-primary btn-xs">Save &amp; Compile Ruleset</button>
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title">Live Listening Ports (ss -tulnp)</h2>
+                  <p class="panel-sub">Real open sockets currently listening on this server</p>
+                </div>
+              </div>
+              <div class="table-wrap" style="max-height:260px;overflow:auto">
+                <table class="data-table">
+                  <thead><tr><th>Proto</th><th>Address</th><th>Port</th><th>Process</th></tr></thead>
+                  <tbody id="fw-ports-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="panel">
+              <div class="panel-head"><h2 class="panel-title">Generated nftables Ruleset</h2></div>
+              <pre id="fw-ruleset" class="logs-box mono" dir="ltr" style="max-height:260px"></pre>
+            </div>
+          </div>
+        </section>
+
+        <!-- BUILT-IN UPTIME MONITOR (UPTIME KUMA STYLE) -->
+        <section id="page-uptime" class="page">
+          <div class="toolbar" style="gap:8px;flex-wrap:wrap">
+            <form id="up-add-form" class="toolbar-actions" style="flex-wrap:wrap">
+              <input id="up-name" class="input input-sm" placeholder="Monitor Name" required style="width:140px" />
+              <select id="up-kind" class="input input-sm" dir="ltr" style="width:95px">
+                <option value="http">HTTP(S)</option>
+                <option value="tcp">TCP</option>
+              </select>
+              <input id="up-target" class="input input-sm mono" dir="ltr" placeholder="https://192.168.114.129:8787 or 127.0.0.1:6379" required style="width:270px" />
+              <input id="up-interval" type="number" class="input input-sm mono" dir="ltr" value="30" min="10" max="3600" style="width:75px" title="Interval (sec)" />
+              <button type="submit" class="btn btn-primary btn-sm">+ Add Monitor</button>
+            </form>
+            <div class="toolbar-actions">
+              <button type="button" id="btn-up-sync" class="btn btn-secondary btn-sm">+ Sync Hosted Sites</button>
+              <button type="button" id="btn-up-refresh" class="btn btn-secondary btn-sm" data-i18n="refresh">بروزرسانی</button>
+            </div>
+          </div>
+          <div id="uptime-list" class="cards-grid"></div>
+        </section>
+
+        <!-- TOR & ONION VPN STUDIO -->
+        <section id="page-tor" class="page">
+          <div class="toolbar" style="gap:8px;flex-wrap:wrap">
+            <div class="toolbar-actions">
+              <span id="tor-status-pill" class="pill pill-muted">STOPPED</span>
+              <span id="tor-ver-txt" class="small mono muted" dir="ltr"></span>
+            </div>
+            <div class="toolbar-actions">
+              <button type="button" id="btn-tor-newcirc" class="btn btn-primary btn-sm">↻ New Tor Circuit</button>
+              <button type="button" id="btn-tor-checkip" class="btn btn-secondary btn-sm">Verify Exit IP</button>
+              <button type="button" id="btn-tor-profile" class="btn btn-secondary btn-sm">+ Create sing-box Profile</button>
+              <button type="button" id="btn-tor-refresh" class="btn btn-secondary btn-sm" data-i18n="refresh">بروزرسانی</button>
+            </div>
+          </div>
+
+          <div class="cp-kpi-grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:14px" id="tor-kpis"></div>
+
+          <div class="grid-2">
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title">Tor VPN Engine (Onion-over-VPN &amp; Direct)</h2>
+                  <p class="panel-sub">Isolated 0600 torrc · Cookie-authenticated ControlPort · Anti-censorship VPN → Tor mode</p>
+                </div>
+              </div>
+              <form id="tor-form" class="form-stack">
+                <label class="switch-row">
+                  <span>Enable Tor Engine</span>
+                  <input type="checkbox" id="tor-enabled" />
+                  <span class="switch-track"></span>
+                </label>
+                <div class="field">
+                  <label>Routing Mode</label>
+                  <select id="tor-mode" class="input" dir="ltr">
+                    <option value="vpn_tor">VPN → Tor (Onion-over-VPN via 127.0.0.1:17890 · Anti-DPI &amp; ISP-Invisible)</option>
+                    <option value="direct">Direct Tor (Optional Bridges)</option>
+                  </select>
+                </div>
+                <div style="padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2);display:flex;flex-direction:column;gap:8px">
+                  <label class="switch-row">
+                    <span>↻ تغییر خودکار دوره‌ای IP تور (Auto-Rotate IP)</span>
+                    <input type="checkbox" id="tor-auto-rotate" checked />
+                    <span class="switch-track"></span>
+                  </label>
+                  <div class="grid-2" style="gap:10px;align-items:center">
+                    <div class="field" style="margin:0">
+                      <label>بازه زمانی تعویض IP</label>
+                      <select id="tor-rotate-sec" class="input input-sm">
+                        <option value="30">هر ۳۰ ثانیه (حداکثر ناشناسی)</option>
+                        <option value="60">هر ۱ دقیقه</option>
+                        <option value="180">هر ۳ دقیقه</option>
+                        <option value="300" selected>هر ۵ دقیقه (پیشنهادی)</option>
+                        <option value="600">هر ۱۰ دقیقه</option>
+                        <option value="900">هر ۱۵ دقیقه</option>
+                        <option value="1800">هر ۳۰ دقیقه</option>
+                      </select>
+                    </div>
+                    <div id="tor-rotate-live" class="mono small c-ok" style="padding-top:16px">—</div>
+                  </div>
+                </div>
+                <div class="grid-2" style="gap:10px">
+                  <div class="field">
+                    <label>SOCKS5 Port (IsolateDestAddr)</label>
+                    <input id="tor-socks" type="number" class="input mono" dir="ltr" value="9050" min="1024" max="65535" />
+                  </div>
+                  <div class="field">
+                    <label>DNS / Control Ports</label>
+                    <div class="toolbar-actions">
+                      <input id="tor-dns" type="number" class="input mono" dir="ltr" value="9053" min="1024" max="65535" title="DNSPort" />
+                      <input id="tor-ctrl" type="number" class="input mono" dir="ltr" value="9051" min="1024" max="65535" title="ControlPort" />
+                    </div>
+                  </div>
+                </div>
+                <div class="grid-2" style="gap:10px">
+                  <div class="field">
+                    <label>Strict Exit Countries (optional)</label>
+                    <input id="tor-exits" class="input mono" dir="ltr" placeholder="{ch},{is},{nl}" />
+                  </div>
+                  <div class="field">
+                    <label>Exclude Countries (optional)</label>
+                    <input id="tor-exclude" class="input mono" dir="ltr" placeholder="{ru},{cn}" />
+                  </div>
+                </div>
+                <label class="switch-row">
+                  <span>Use Bridges (Direct Mode)</span>
+                  <input type="checkbox" id="tor-use-bridges" />
+                  <span class="switch-track"></span>
+                </label>
+                <div class="field">
+                  <label>Bridge Lines (one per line, e.g. obfs4 ...)</label>
+                  <textarea id="tor-bridges" rows="2" class="input mono" dir="ltr" style="font-size:12px" placeholder="obfs4 ..."></textarea>
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm">Save &amp; Apply Tor Engine</button>
+              </form>
+            </div>
+
+            <div class="form-stack">
+              <div class="panel">
+                <div class="panel-head">
+                  <div>
+                    <h2 class="panel-title">cPanel .onion Hidden Services (v3)</h2>
+                    <p class="panel-sub">Publish any internal website anonymously on the Tor network without a public IP</p>
+                  </div>
+                </div>
+                <div id="tor-onions-list" class="check-list" style="max-height:220px;overflow:auto"></div>
+              </div>
+              <div class="panel">
+                <div class="panel-head"><h2 class="panel-title">Tor Bootstrap &amp; Daemon Logs</h2></div>
+                <pre id="tor-logs-box" class="logs-box mono" dir="ltr" style="max-height:200px"></pre>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- NETWORK TOPOLOGY GRAPH -->
+        <section id="page-topology" class="page">
+          <div class="toolbar" style="flex-wrap:wrap;gap:8px">
+            <div class="seg-tabs" id="topo-filters">
+              <button class="seg active" data-tfilter="all">All Layers</button>
+              <button class="seg" data-tfilter="online">🟢 آنلاین‌ها</button>
+              <button class="seg" data-tfilter="traffic">⚡ ترافیک فعال</button>
+              <button class="seg" data-tfilter="client">👤 کاربران</button>
+              <button class="seg" data-tfilter="vpn">VPN</button>
+              <button class="seg" data-tfilter="access">Access</button>
+              <button class="seg" data-tfilter="route">Routing</button>
+              <button class="seg" data-tfilter="mesh">Mesh</button>
+            </div>
+            <div class="toolbar-actions" style="flex-wrap:wrap">
+              <select id="topo-user-filter" class="input input-sm" style="width:210px" title="فیلتر گراف بر اساس کاربر">
+                <option value="">همه کاربران</option>
+              </select>
+              <span id="topo-rate-pill" class="pill pill-info mono" dir="ltr">↓ 0 B/s · ↑ 0 B/s</span>
+              <label class="switch-row" style="gap:6px;font-size:12px">
+                <span>Live Flow</span>
+                <input type="checkbox" id="topo-live-toggle" checked />
+                <span class="switch-track"></span>
+              </label>
+              <button type="button" id="topo-layout-reset" class="btn btn-secondary btn-xs">Reset Layout</button>
+              <button type="button" id="topo-zoom-out" class="btn btn-secondary btn-xs mono">−</button>
+              <button type="button" id="topo-zoom-reset" class="btn btn-secondary btn-xs mono">100%</button>
+              <button type="button" id="topo-zoom-in" class="btn btn-secondary btn-xs mono">+</button>
+              <button type="button" id="topo-refresh" class="btn btn-primary btn-sm" data-i18n="refresh">بروزرسانی</button>
+            </div>
+          </div>
+          <div id="topo-summary-strip" class="topo-summary-strip">
+            <span class="pill pill-ok mono" id="topo-kpi-online">🟢 آنلاین: 0 / 0</span>
+            <span class="pill pill-info mono" id="topo-kpi-traffic">⚡ ترافیک فعال: 0</span>
+            <span class="pill pill-muted mono" id="topo-kpi-users-rate" dir="ltr">Users: ↓ 0 B/s · ↑ 0 B/s</span>
+            <button type="button" id="topo-clear-user" class="btn btn-secondary btn-xs hidden">× نمایش همه کاربران</button>
+          </div>
+          <div class="topo-layout">
+            <div class="topo-stage" id="topo-stage" dir="ltr">
+              <svg id="topo-svg" class="topo-svg" viewBox="0 0 960 520"></svg>
+            </div>
+            <aside class="panel topo-inspector">
+              <div class="panel-head">
+                <div>
+                  <h3 id="topo-ins-title" class="panel-title" data-i18n="node_inspector">جزئیات گره</h3>
+                  <p id="topo-ins-sub" class="panel-sub" data-i18n="node_inspector_sub">روی هر گره در گراف کلیک کنید</p>
+                </div>
+                <span id="topo-ins-badge" class="pill pill-muted">—</span>
+              </div>
+              <div id="topo-ins-body" class="kv-list"></div>
+              <div id="topo-ins-actions" class="topo-actions"></div>
+              <div class="panel-foot small muted">
+                <span>● <span class="c-ok">Active Flow</span></span>
+                <span>↕ <span class="muted">Drag Nodes</span></span>
+              </div>
+            </aside>
+          </div>
+        </section>
+
+        <!-- PER-APP INSIGHTS (bpftrace) -->
+        <section id="page-insights" class="page">
+          <div class="toolbar">
+            <div class="toolbar-actions">
+              <span id="ins-status-pill" class="pill pill-muted"><span class="dot"></span>OFFLINE</span>
+              <input id="ins-day" type="date" class="input input-sm mono" dir="ltr" style="width:160px" />
+              <span class="mono small c-info" dir="ltr">↓ <span id="ins-tot-rx">0 B</span></span>
+              <span class="mono small c-sec" dir="ltr">↑ <span id="ins-tot-tx">0 B</span></span>
+            </div>
+            <button type="button" id="btn-ins-refresh" class="btn btn-secondary btn-sm" data-i18n="refresh">بروزرسانی</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Application / Process</th>
+                  <th>Down/s</th>
+                  <th>Up/s</th>
+                  <th>RX / TX</th>
+                  <th>Total Share</th>
+                </tr>
+              </thead>
+              <tbody id="insights-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- LOGS -->
+        <section id="page-logs" class="page">
+          <div class="toolbar">
+            <div class="seg-tabs" id="log-filters">
+              <button class="seg active" data-lvl="ALL">ALL</button>
+              <button class="seg" data-lvl="ERROR">ERROR</button>
+              <button class="seg" data-lvl="WARN">WARN</button>
+              <button class="seg" data-lvl="INFO">INFO</button>
+              <button class="seg" data-lvl="DEBUG">DEBUG</button>
+            </div>
+            <button type="button" id="btn-logs-refresh" class="btn btn-secondary btn-sm" data-i18n="refresh">بروزرسانی</button>
+          </div>
+          <pre id="logs-box" class="logs-box mono" dir="ltr"></pre>
+        </section>
+
+        <!-- OPSEC & AUDIT -->
+        <section id="page-opsec" class="page">
+          <div class="grid-2">
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title" data-i18n="opsec_posture">امتیاز و وضعیت OPSEC</h2>
+                  <p class="panel-sub" data-i18n="opsec_posture_sub">ارزیابی امنیتی رمزنگاری، مجوز فایل‌ها، IPv6 و نشست‌ها</p>
+                </div>
+                <span id="opsec-score-pill" class="pill pill-info mono">— / 100</span>
+              </div>
+              <div id="opsec-checks" class="check-list"></div>
+              <div class="panel-foot">
+                <button type="button" id="btn-opsec-refresh" class="btn btn-secondary btn-sm" data-i18n="refresh">بروزرسانی</button>
+                <button type="button" id="btn-revoke-all" class="btn btn-danger btn-sm" data-i18n="revoke_all">لغو همه نشست‌ها</button>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title" data-i18n="audit_trail">گزارش ممیزی امنیتی (Audit Log)</h2>
+                  <p class="panel-sub">web-audit.jsonl (0600)</p>
+                </div>
+              </div>
+              <div id="audit-list" class="check-list" style="max-height:420px;overflow:auto"></div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">Kill Switch (nftables) &amp; DNS / IPv6 Leak Guard</h2>
+                <p class="panel-sub">Firewall-level leak prevention allowing only LAN, TUN linka0, and active VPN server</p>
+              </div>
+              <div class="row-actions">
+                <span id="ks-pill" class="pill pill-muted">OFF</span>
+                <button type="button" id="btn-ks-toggle" class="btn btn-danger btn-sm">Enable Kill Switch</button>
+              </div>
+            </div>
+            <div id="leak-summary" class="kv-list"></div>
+            <pre id="ks-ruleset" class="logs-box mono" dir="ltr" style="max-height:170px"></pre>
+          </div>
+
+          <!-- ANONYMITY & VPN OPSEC SUITE -->
+          <div class="grid-2">
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title">VPN Anonymity &amp; Leak Audit</h2>
+                  <p class="panel-sub">Deep real-time check: TUN, IPv6, DoH/WebRTC/QUIC, Kill Switch, MAC &amp; Rotation</p>
+                </div>
+                <span id="anon-score-pill" class="pill pill-info mono">— / 100</span>
+              </div>
+              <div id="anon-checks" class="check-list"></div>
+              <div id="anon-meta" class="kv-list" style="margin-top:10px"></div>
+              <div class="panel-foot" style="flex-wrap:wrap;gap:6px">
+                <button type="button" id="btn-anon-rotate" class="btn btn-primary btn-sm">↻ New Identity (Rotate IP)</button>
+                <button type="button" id="btn-anon-mac" class="btn btn-secondary btn-sm">Randomize MAC</button>
+                <button type="button" id="btn-anon-wipe" class="btn btn-danger btn-sm">Zero-Trace Wipe</button>
+              </div>
+              <div id="anon-mac-cmd" class="hidden mono small c-ok" dir="ltr" style="margin-top:8px;background:var(--surface-2);padding:8px;border-radius:6px;word-break:break-all"></div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title">Anti-Leak Hardening &amp; Auto Identity Rotation</h2>
+                  <p class="panel-sub">Compiles sing-box Encrypted DoH + WebRTC STUN / QUIC block overlay (0600)</p>
+                </div>
+              </div>
+              <form id="anon-form" class="form-stack">
+                <label class="switch-row">
+                  <span>Auto-Rotate VPN Exit IP on Schedule</span>
+                  <input type="checkbox" id="an-rot-en" />
+                  <span class="switch-track"></span>
+                </label>
+                <div class="grid-2" style="gap:10px">
+                  <div class="field">
+                    <label>Rotation Interval (minutes)</label>
+                    <input id="an-rot-min" type="number" class="input mono" dir="ltr" min="5" max="1440" value="30" />
+                  </div>
+                  <div class="field">
+                    <label>Encrypted DNS (DoH) Provider</label>
+                    <select id="an-doh" class="input" dir="ltr">
+                      <option value="mullvad">Mullvad DoH (No-Log)</option>
+                      <option value="quad9">Quad9 DoH (9.9.9.9)</option>
+                      <option value="cloudflare">Cloudflare DoH (1.1.1.1)</option>
+                    </select>
+                  </div>
+                </div>
+                <label class="switch-row">
+                  <span>Block QUIC (UDP/443) — prevent browser proxy bypass</span>
+                  <input type="checkbox" id="an-quic" />
+                  <span class="switch-track"></span>
+                </label>
+                <label class="switch-row">
+                  <span>Block WebRTC STUN (UDP 3478/5349/19302) — prevent IP leak</span>
+                  <input type="checkbox" id="an-stun" />
+                  <span class="switch-track"></span>
+                </label>
+                <label class="switch-row">
+                  <span>Force IPv4-Only DNS/Routing (zero IPv6 leak)</span>
+                  <input type="checkbox" id="an-v4" />
+                  <span class="switch-track"></span>
+                </label>
+                <label class="switch-row">
+                  <span>Instant Alert if VPN Tunnel Drops Unexpectedly</span>
+                  <input type="checkbox" id="an-drop" />
+                  <span class="switch-track"></span>
+                </label>
+                <div class="panel-foot" style="padding-top:4px">
+                  <span id="an-rot-info" class="small mono muted" dir="ltr"></span>
+                  <button type="submit" class="btn btn-primary btn-sm">Save &amp; Compile Hardening</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </section>
+
+        <!-- SETTINGS -->
+        <section id="page-settings" class="page">
+          <div class="grid-2">
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title" data-i18n="web_security">امنیت پنل وب</h2>
+                  <p class="panel-sub" data-i18n="web_security_sub">تغییر نام کاربری و رمز عبور ورود به پنل</p>
+                </div>
+              </div>
+              <form id="pass-form" class="form-stack">
+                <div class="field">
+                  <label for="set-user" data-i18n="new_username">نام کاربری</label>
+                  <input id="set-user" type="text" dir="ltr" required />
+                </div>
+                <div class="field">
+                  <label for="set-cur" data-i18n="cur_password">رمز عبور فعلی</label>
+                  <input id="set-cur" type="password" dir="ltr" required />
+                </div>
+                <div class="field">
+                  <label for="set-new" data-i18n="new_password">رمز عبور جدید (حداقل ۶ کاراکتر)</label>
+                  <input id="set-new" type="password" dir="ltr" minlength="6" required />
+                </div>
+                <button type="submit" class="btn btn-primary" data-i18n="save_password">ذخیره رمز جدید</button>
+              </form>
+            </div>
+
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title">Two-Factor Authentication (TOTP / 2FA)</h2>
+                  <p class="panel-sub">RFC 6238 authenticator app protection</p>
+                </div>
+                <span id="totp-status-pill" class="pill pill-muted">OFF</span>
+              </div>
+              <div id="totp-box" class="form-stack">
+                <button type="button" id="btn-totp-setup" class="btn btn-primary btn-sm">Setup 2FA (Generate QR)</button>
+                <div id="totp-setup-area" class="hidden form-stack">
+                  <div id="totp-qr" style="background:#fff;padding:10px;border-radius:8px;width:fit-content"></div>
+                  <div class="mono small muted" id="totp-secret-txt" dir="ltr"></div>
+                  <div class="toolbar-actions">
+                    <input id="totp-verify-code" class="input input-sm mono" dir="ltr" maxlength="6" placeholder="6-digit code" />
+                    <button type="button" id="btn-totp-enable" class="btn btn-primary btn-sm">Verify &amp; Enable</button>
+                  </div>
+                </div>
+                <button type="button" id="btn-totp-disable" class="btn btn-danger btn-sm hidden">Disable 2FA</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title">API Keys (Bearer Tokens)</h2>
+                  <p class="panel-sub">Read-only monitoring or full admin automation tokens</p>
+                </div>
+              </div>
+              <div class="toolbar-actions">
+                <input id="key-name" class="input input-sm" dir="ltr" placeholder="prometheus-readonly" />
+                <select id="key-role" class="input input-sm" dir="ltr" style="width:120px">
+                  <option value="read">Read-Only</option>
+                  <option value="admin">Admin</option>
+                </select>
+                <button type="button" id="btn-key-create" class="btn btn-primary btn-sm">+ Create Key</button>
+              </div>
+              <div id="key-created-box" class="hidden mono small c-ok" dir="ltr" style="background:var(--surface-2);padding:10px;border-radius:6px;word-break:break-all"></div>
+              <div id="keys-list" class="check-list"></div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title" data-i18n="about_system">اطلاعات سیستم</h2>
+                  <p class="panel-sub">LINKA Control Engine</p>
+                </div>
+              </div>
+              <div id="settings-info" class="kv-list"></div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">Smart Alerts &amp; Notifications (Telegram / Webhook / Gotify)</h2>
+                <p class="panel-sub">Real-time OPSEC, VPN, and Site event notifications — tokens stored with 0600 permissions</p>
+              </div>
+              <div class="row-actions">
+                <span id="alerts-status-pill" class="pill pill-muted">OFF</span>
+                <button type="button" id="btn-alerts-test" class="btn btn-secondary btn-sm">Send Test Alert</button>
+              </div>
+            </div>
+            <form id="alerts-form" class="form-stack">
+              <label class="switch-row">
+                <span>Enable Notifications Engine</span>
+                <input type="checkbox" id="al-enabled" />
+                <span class="switch-track"></span>
+              </label>
+              <div class="grid-2">
+                <div class="field">
+                  <label>Telegram Bot Token</label>
+                  <input id="al-tg-token" type="password" dir="ltr" placeholder="123456:ABC-DEF..." />
+                </div>
+                <div class="field">
+                  <label>Telegram Chat ID</label>
+                  <input id="al-tg-chat" type="text" dir="ltr" placeholder="-1001234567890" />
+                </div>
+                <div class="field">
+                  <label>Generic Webhook URL (Discord / Slack / Custom JSON POST)</label>
+                  <input id="al-webhook" type="url" dir="ltr" placeholder="https://hooks.example.com/..." />
+                </div>
+                <div class="field">
+                  <label>Gotify Server URL</label>
+                  <input id="al-gotify-url" type="url" dir="ltr" placeholder="https://gotify.example.com" />
+                </div>
+                <div class="field">
+                  <label>Gotify App Token</label>
+                  <input id="al-gotify-token" type="password" dir="ltr" placeholder="App token" />
+                </div>
+                <div class="field">
+                  <label>Event Triggers</label>
+                  <div class="trigger-grid">
+                    <label class="cb-chip"><input type="checkbox" id="al-on-panic" /> Panic</label>
+                    <label class="cb-chip"><input type="checkbox" id="al-on-brute" /> Brute-Force</label>
+                    <label class="cb-chip"><input type="checkbox" id="al-on-vpn" /> VPN Change</label>
+                    <label class="cb-chip"><input type="checkbox" id="al-on-site" /> Site Change</label>
+                  </div>
+                </div>
+              </div>
+              <div class="modal-actions" style="justify-content:flex-start">
+                <button type="submit" class="btn btn-primary btn-sm">Save Alert Settings</button>
+              </div>
+            </form>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Import Modal -->
+  <div id="import-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="import-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="import-title" data-i18n="import_title">ایمپورت پروفایل یا اشتراک</h3>
+        <button type="button" id="import-close" class="icon-btn" aria-label="Close">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <form id="import-form" class="form-stack">
+        <div class="field">
+          <label for="imp-name" data-i18n="imp_name">نام پروفایل یا گروه</label>
+          <input id="imp-name" type="text" required dir="ltr" placeholder="my-server" pattern="[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}" />
+        </div>
+        <div class="field">
+          <label for="imp-source" data-i18n="imp_source">لینک (VLESS/VMess/Trojan/SS)، آدرس اشتراک یا JSON</label>
+          <textarea id="imp-source" rows="5" required dir="ltr" placeholder="vless://... or https://..."></textarea>
+        </div>
+        <div class="modal-actions">
+          <button type="button" id="import-cancel" class="btn btn-secondary" data-i18n="cancel">انصراف</button>
+          <button type="submit" id="import-submit" class="btn btn-primary" data-i18n="import_btn">ایمپورت</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast-root" class="toast-root" aria-live="polite"></div>
+
+  <!-- Create Access Server Modal -->
+  <div id="access-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 data-i18n="new_server">ایجاد سرور Access جدید</h3>
+        <button type="button" class="icon-btn" data-close-modal="access-modal" aria-label="Close">×</button>
+      </div>
+      <form id="access-form" class="form-stack">
+        <div class="field">
+          <label>Name</label>
+          <input id="acc-name" type="text" required dir="ltr" placeholder="Office-WG" />
+        </div>
+        <div class="field">
+          <label>Protocol</label>
+          <select id="acc-proto" class="input" dir="ltr">
+            <option value="WireGuard">WireGuard</option>
+            <option value="OpenVPN UDP">OpenVPN UDP</option>
+            <option value="OpenVPN TCP">OpenVPN TCP</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Subnet (optional — auto-suggested if blank)</label>
+          <input id="acc-subnet" type="text" dir="ltr" placeholder="10.88.0.0/24" />
+        </div>
+        <div class="field">
+          <label>Listen Port (0 = default)</label>
+          <input id="acc-port" type="number" dir="ltr" value="0" min="0" max="65535" />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" data-close-modal="access-modal" data-i18n="cancel">انصراف</button>
+          <button type="submit" class="btn btn-primary">Create</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Create Mesh Network Modal -->
+  <div id="mesh-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 data-i18n="new_mesh">ایجاد شبکه Mesh جدید</h3>
+        <button type="button" class="icon-btn" data-close-modal="mesh-modal" aria-label="Close">×</button>
+      </div>
+      <form id="mesh-form" class="form-stack">
+        <div class="field">
+          <label>Network Name</label>
+          <input id="mesh-name" type="text" required dir="ltr" placeholder="Studio" />
+        </div>
+        <div class="field">
+          <label>Private IPv4 Subnet (CIDR)</label>
+          <input id="mesh-cidr" type="text" required dir="ltr" placeholder="10.77.0.0/24" />
+        </div>
+        <div class="field">
+          <label>Description (optional)</label>
+          <input id="mesh-desc" type="text" placeholder="Private team overlay" />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" data-close-modal="mesh-modal" data-i18n="cancel">انصراف</button>
+          <button type="submit" class="btn btn-primary">Create</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Add VIP Route Modal -->
+  <div id="route-add-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 data-i18n="add_vip">افزودن مسیر Virtual IP</h3>
+        <button type="button" class="icon-btn" data-close-modal="route-add-modal" aria-label="Close">×</button>
+      </div>
+      <form id="route-add-form" class="form-stack">
+        <div class="field">
+          <label>VPN / Proxy Profile</label>
+          <select id="rt-add-profile" class="input" dir="ltr" required></select>
+        </div>
+        <div class="field">
+          <label>Virtual IP (auto-suggested)</label>
+          <input id="rt-add-ip" type="text" required dir="ltr" placeholder="10.200.0.2" />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" data-close-modal="route-add-modal" data-i18n="cancel">انصراف</button>
+          <button type="submit" class="btn btn-primary">Assign VIP</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Edit Route Modal -->
+  <div id="route-edit-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="rt-edit-title">Edit Route</h3>
+        <button type="button" class="icon-btn" data-close-modal="route-edit-modal" aria-label="Close">×</button>
+      </div>
+      <form id="route-edit-form" class="form-stack">
+        <input id="rt-edit-profile" type="hidden" />
+        <div class="field">
+          <label>Field to Update</label>
+          <select id="rt-edit-field" class="input" dir="ltr">
+            <option value="ip">Virtual IP</option>
+            <option value="user">Linux User (blank to clear)</option>
+            <option value="app">App Executable Path (blank to clear)</option>
+            <option value="mesh">Mesh Peer IP (blank to clear)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>New Value</label>
+          <input id="rt-edit-val" type="text" dir="ltr" placeholder="e.g. 10.200.0.5 or ramzi or /usr/bin/curl" />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" data-close-modal="route-edit-modal" data-i18n="cancel">انصراف</button>
+          <button type="submit" class="btn btn-primary">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Configure Access Client Modal -->
+  <div id="client-cfg-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="cli-cfg-title">Configure Client</h3>
+        <button type="button" class="icon-btn" data-close-modal="client-cfg-modal" aria-label="Close">×</button>
+      </div>
+      <form id="client-cfg-form" class="form-stack">
+        <input id="cli-cfg-sid" type="hidden" />
+        <input id="cli-cfg-cid" type="hidden" />
+        <div class="field">
+          <label>Exit Route (Internet / Country / Profile / LAN only)</label>
+          <select id="cli-cfg-exit" class="input" dir="ltr"></select>
+        </div>
+        <div class="field">
+          <label>Limits (MiB, KiB/s, UTC Expiry — blank = Unlimited)</label>
+          <input id="cli-cfg-limits" type="text" dir="ltr" placeholder="1024,256,2027-12-31T23:59Z" />
+        </div>
+        <div class="field">
+          <label>LAN Policy (IP:proto:port, ... or - to deny LAN)</label>
+          <input id="cli-cfg-policy" type="text" dir="ltr" placeholder="192.168.1.10:tcp:443" />
+        </div>
+        <label class="switch-row">
+          <span>Disable Device (Block Access)</span>
+          <input type="checkbox" id="cli-cfg-disabled" />
+          <span class="switch-track"></span>
+        </label>
+        <div class="modal-actions">
+          <button type="button" id="cli-cfg-delete" class="btn btn-danger" style="margin-inline-end:auto">Remove</button>
+          <button type="button" class="btn btn-secondary" data-close-modal="client-cfg-modal" data-i18n="cancel">انصراف</button>
+          <button type="submit" class="btn btn-primary">Save Policy</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Create Internal Website Modal -->
+  <div id="site-create-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 data-i18n="new_site">راه‌اندازی وب‌سایت داخلی جدید</h3>
+        <button type="button" class="icon-btn" data-close-modal="site-create-modal" aria-label="Close">×</button>
+      </div>
+      <form id="site-create-form" class="form-stack">
+        <div class="grid-2" style="gap:10px">
+          <div class="field">
+            <label>Site Name</label>
+            <input id="site-name" type="text" required dir="ltr" placeholder="portal" />
+          </div>
+          <div class="field">
+            <label>Hosting Mode</label>
+            <select id="site-mode" class="input" dir="ltr">
+              <option value="static">Static Files (HTML/JS/Zip)</option>
+              <option value="proxy">Reverse Proxy (Local App)</option>
+            </select>
+          </div>
+        </div>
+        <div id="site-proxy-wrap" class="field hidden">
+          <label>Reverse Proxy Upstream Target URL</label>
+          <input id="site-proxy-target" type="url" dir="ltr" placeholder="http://127.0.0.1:3000" />
+        </div>
+        <div class="grid-2" style="gap:10px">
+          <div class="field">
+            <label>Bind Server IP</label>
+            <select id="site-ip" class="input mono" dir="ltr"></select>
+          </div>
+          <div class="field">
+            <label>Port (0 = auto 18080–18999)</label>
+            <input id="site-port" type="number" dir="ltr" value="0" min="0" max="65535" />
+          </div>
+        </div>
+        <div class="field">
+          <label>Custom Document Root (optional — blank = managed site folder)</label>
+          <input id="site-root-dir" type="text" dir="ltr" class="mono" placeholder="/home/ramzi/www/portal" />
+        </div>
+        <label class="switch-row">
+          <span>Enable Automatic HTTPS (ECDSA P-256 TLS)</span>
+          <input type="checkbox" id="site-tls" />
+          <span class="switch-track"></span>
+        </label>
+        <div class="grid-2" style="gap:10px">
+          <div class="field">
+            <label>HTTP Basic Auth User (optional)</label>
+            <input id="site-auth-user" type="text" dir="ltr" placeholder="admin" />
+          </div>
+          <div class="field">
+            <label>HTTP Basic Auth Password</label>
+            <input id="site-auth-pass" type="password" dir="ltr" placeholder="••••••" />
+          </div>
+        </div>
+        <div class="field">
+          <label>Publish via Access Server VIP (optional)</label>
+          <select id="site-access-srv" class="input" dir="ltr">
+            <option value="0">LAN / Direct only (no VPN VIP)</option>
+          </select>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" data-close-modal="site-create-modal" data-i18n="cancel">انصراف</button>
+          <button type="submit" class="btn btn-primary">Create &amp; Start</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- cPanel Hosting Suite Modal (8-Tab Pro Control Center) -->
+  <div id="site-files-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card cpanel-modal">
+      <div class="modal-head">
+        <div>
+          <h3 id="sf-title">cPanel · Site Manager</h3>
+          <div id="sf-root" class="mono small muted" dir="ltr"></div>
+        </div>
+        <div class="row-actions">
+          <span id="sf-disk-pill" class="pill pill-info mono" dir="ltr">0 B</span>
+          <a id="cp-open-url" href="#" target="_blank" rel="noopener" class="btn btn-secondary btn-xs">Open Site ↗</a>
+          <button type="button" class="icon-btn" data-close-modal="site-files-modal" aria-label="Close">×</button>
+        </div>
+      </div>
+
+      <div class="seg-tabs cp-tabs-bar" id="cp-tabs" style="margin-bottom:14px">
+        <button type="button" class="seg active" data-cptab="overview">Overview</button>
+        <button type="button" class="seg" data-cptab="files">File Manager</button>
+        <button type="button" class="seg" data-cptab="network">IP &amp; Security</button>
+        <button type="button" class="seg" data-cptab="routes">Path Routes</button>
+        <button type="button" class="seg" data-cptab="backups">Backups</button>
+        <button type="button" class="seg" data-cptab="cron">Cron Jobs</button>
+        <button type="button" class="seg" data-cptab="env">.env Secrets</button>
+        <button type="button" class="seg" data-cptab="logs">Access Logs</button>
+      </div>
+
+      <!-- TAB 1: Overview & Real Analytics -->
+      <div id="cp-pane-overview" class="cp-pane">
+        <div class="cp-kpi-grid" id="cp-ov-kpis"></div>
+        <div class="grid-2" style="gap:12px;margin-top:12px">
+          <div class="panel" style="padding:14px">
+            <div class="panel-head" style="margin-bottom:8px"><h4 class="panel-title">HTTP Status Breakdown</h4></div>
+            <div id="cp-ov-status" class="cp-kpi-grid" style="grid-template-columns:repeat(4,1fr)"></div>
+            <div class="panel-head" style="margin:12px 0 8px"><h4 class="panel-title">Top Client IPs</h4></div>
+            <div id="cp-ov-ips" class="kv-list"></div>
+          </div>
+          <div class="panel" style="padding:14px">
+            <div class="panel-head" style="margin-bottom:8px">
+              <h4 class="panel-title">Top Requested Paths</h4>
+              <button type="button" id="cp-ov-refresh" class="btn btn-secondary btn-xs">Refresh</button>
+            </div>
+            <div id="cp-ov-paths" class="kv-list"></div>
+          </div>
+        </div>
+        <div class="toolbar" style="margin-top:12px">
+          <div class="toolbar-actions">
+            <button type="button" id="cp-quick-backup" class="btn btn-primary btn-xs">+ Create Backup Snapshot</button>
+            <button type="button" id="cp-quick-maint" class="btn btn-secondary btn-xs">Toggle Maintenance Mode</button>
+          </div>
+          <span class="small muted">Real-time kernel &amp; HTTP handler metrics</span>
+        </div>
+      </div>
+
+      <!-- TAB 2: cPanel File Manager Pro -->
+      <div id="cp-pane-files" class="cp-pane hidden">
+        <div class="toolbar" style="margin-bottom:10px;gap:8px;flex-wrap:wrap">
+          <div id="sf-breadcrumbs" class="cp-crumbs mono small" dir="ltr"></div>
+          <div class="toolbar-actions" style="flex-wrap:wrap">
+            <input id="sf-search" class="input input-sm mono" dir="ltr" placeholder="Search files…" style="width:140px;padding:4px 8px;font-size:12px" />
+            <button type="button" id="sf-up-btn" class="btn btn-secondary btn-xs">↑ Up</button>
+            <button type="button" id="sf-mkdir-btn" class="btn btn-secondary btn-xs">+ Folder</button>
+            <button type="button" id="sf-newfile-btn" class="btn btn-secondary btn-xs">+ File</button>
+            <button type="button" id="sf-compress-btn" class="btn btn-secondary btn-xs">Zip Dir</button>
+            <label class="btn btn-secondary btn-xs" style="cursor:pointer">
+              Upload
+              <input id="sf-upload" type="file" style="display:none" />
+            </label>
+            <button type="button" id="sf-zip-btn" class="btn btn-primary btn-xs">Deploy .zip</button>
+          </div>
+        </div>
+        <div class="cp-split">
+          <div class="table-wrap" style="max-height:380px;overflow:auto">
+            <table class="data-table">
+              <thead>
+                <tr><th>Name</th><th>Size</th><th>Perm</th><th class="col-actions">Actions</th></tr>
+              </thead>
+              <tbody id="sf-list"></tbody>
+            </table>
+          </div>
+          <div class="form-stack">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+              <span class="mono small c-info" id="sf-editing-path" dir="ltr" style="overflow:hidden;text-overflow:ellipsis">Select a file to edit…</span>
+              <button type="button" id="sf-save-btn" class="btn btn-primary btn-xs">Save File</button>
+            </div>
+            <textarea id="sf-editor" rows="16" class="input mono" dir="ltr" style="font-size:12px;resize:vertical" placeholder="File content…"></textarea>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: IP Binding, Document Root, Performance & Security -->
+      <div id="cp-pane-network" class="cp-pane hidden">
+        <form id="cp-net-form" class="form-stack">
+          <div class="grid-2" style="gap:10px">
+            <div class="field">
+              <label>Bind Server IP (All real host interfaces)</label>
+              <select id="cp-bind-ip" class="input mono" dir="ltr"></select>
+            </div>
+            <div class="field">
+              <label>Listen Port (1024–65535)</label>
+              <input id="cp-port" type="number" class="input mono" dir="ltr" min="1024" max="65535" required />
+            </div>
+          </div>
+          <div class="grid-2" style="gap:10px">
+            <div class="field">
+              <label>Document Root (Server Directory Path)</label>
+              <input id="cp-root-dir" type="text" class="input mono" dir="ltr" required />
+            </div>
+            <div class="field">
+              <label>Default Index File / Custom 404 Page</label>
+              <div class="toolbar-actions">
+                <input id="cp-index-file" type="text" class="input mono" dir="ltr" placeholder="index.html" />
+                <input id="cp-error-404" type="text" class="input mono" dir="ltr" placeholder="404.html" />
+              </div>
+            </div>
+          </div>
+          <div class="grid-2" style="gap:10px">
+            <div class="field">
+              <label>Hosting Mode</label>
+              <select id="cp-mode" class="input" dir="ltr">
+                <option value="static">Static Files</option>
+                <option value="proxy">Reverse Proxy</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Reverse Proxy Target URL</label>
+              <input id="cp-proxy-target" type="url" class="input mono" dir="ltr" placeholder="http://127.0.0.1:3000" />
+            </div>
+          </div>
+          <div class="grid-2" style="gap:10px">
+            <div class="field">
+              <label>IP Allowlist Firewall (CIDR/IPs — blank = all)</label>
+              <input id="cp-allowed-ips" type="text" class="input mono" dir="ltr" placeholder="192.168.114.0/24, 127.0.0.1" />
+            </div>
+            <div class="field">
+              <label>Rate Limit per IP (Requests / min, 0 = off)</label>
+              <input id="cp-ratelimit" type="number" class="input mono" dir="ltr" min="0" max="100000" value="0" />
+            </div>
+          </div>
+          <div class="grid-2" style="gap:10px">
+            <label class="switch-row">
+              <span>Automatic HTTPS (ECDSA TLS)</span>
+              <input type="checkbox" id="cp-tls" />
+              <span class="switch-track"></span>
+            </label>
+            <label class="switch-row">
+              <span>Gzip Response Compression</span>
+              <input type="checkbox" id="cp-gzip" />
+              <span class="switch-track"></span>
+            </label>
+            <label class="switch-row">
+              <span>Directory Listing (Auto-Index)</span>
+              <input type="checkbox" id="cp-autoindex" />
+              <span class="switch-track"></span>
+            </label>
+            <label class="switch-row">
+              <span>Maintenance Mode (503 Page)</span>
+              <input type="checkbox" id="cp-maint" />
+              <span class="switch-track"></span>
+            </label>
+          </div>
+          <div class="field">
+            <label>Custom HTTP Response Headers (one per line: Header-Name: value)</label>
+            <textarea id="cp-headers" rows="2" class="input mono" dir="ltr" style="font-size:12px" placeholder="Cache-Control: public, max-age=3600"></textarea>
+          </div>
+          <div class="grid-2" style="gap:10px">
+            <div class="field">
+              <label>Basic Auth User (leave blank to keep)</label>
+              <input id="cp-auth-user" type="text" class="input" dir="ltr" />
+            </div>
+            <div class="field">
+              <label>Basic Auth New Password</label>
+              <input id="cp-auth-pass" type="password" class="input" dir="ltr" placeholder="••••••" />
+            </div>
+          </div>
+          <div class="modal-actions" style="justify-content:space-between">
+            <label class="cb-chip"><input type="checkbox" id="cp-clear-auth" /> Remove Basic Auth</label>
+            <button type="submit" class="btn btn-primary btn-sm">Apply &amp; Restart Listener</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- TAB 4: URL Path Routes (cPanel / Nginx Locations) -->
+      <div id="cp-pane-routes" class="cp-pane hidden">
+        <div class="toolbar" style="margin-bottom:10px;gap:8px;flex-wrap:wrap">
+          <input id="cpr-prefix" class="input input-sm mono" dir="ltr" placeholder="/api" style="width:120px" />
+          <select id="cpr-action" class="input input-sm" dir="ltr" style="width:120px">
+            <option value="proxy">Proxy</option>
+            <option value="redirect">Redirect</option>
+            <option value="static">Static Dir</option>
+          </select>
+          <input id="cpr-target" class="input input-sm mono" dir="ltr" placeholder="http://127.0.0.1:5000 or /var/www" style="flex:1;min-width:200px" />
+          <button type="button" id="cpr-add-btn" class="btn btn-secondary btn-sm">+ Add Route</button>
+        </div>
+        <div id="cpr-list" class="check-list" style="max-height:260px;overflow:auto;margin-bottom:12px"></div>
+        <div class="modal-actions">
+          <button type="button" id="cpr-save-btn" class="btn btn-primary btn-sm">Save &amp; Apply Path Routes</button>
+        </div>
+      </div>
+
+      <!-- TAB 5: Backups & Snapshots -->
+      <div id="cp-pane-backups" class="cp-pane hidden">
+        <div class="toolbar" style="margin-bottom:10px">
+          <span class="small muted">Full .zip snapshots stored in ~/.config/linka/site-backups/ (0700)</span>
+          <button type="button" id="cp-bkp-create" class="btn btn-primary btn-sm">+ Create Backup Now</button>
+        </div>
+        <div class="table-wrap" style="max-height:340px;overflow:auto">
+          <table class="data-table">
+            <thead><tr><th>Backup Archive</th><th>Size</th><th>Created</th><th class="col-actions">Actions</th></tr></thead>
+            <tbody id="cp-bkp-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- TAB 6: Cron Jobs -->
+      <div id="cp-pane-cron" class="cp-pane hidden">
+        <form id="cp-cron-form" class="toolbar" style="margin-bottom:10px;gap:8px;flex-wrap:wrap">
+          <input id="cpc-name" class="input input-sm" dir="ltr" placeholder="Job name" style="width:130px" required />
+          <input id="cpc-min" type="number" class="input input-sm mono" dir="ltr" value="60" min="1" max="10080" style="width:90px" title="Interval in minutes" />
+          <input id="cpc-cmd" class="input input-sm mono" dir="ltr" placeholder="sh ./build.sh or curl -s ..." style="flex:1;min-width:200px" required />
+          <button type="submit" class="btn btn-primary btn-sm">+ Add Cron</button>
+        </form>
+        <div id="cp-cron-list" class="check-list" style="max-height:320px;overflow:auto"></div>
+      </div>
+
+      <!-- TAB 7: .env Secrets Manager -->
+      <div id="cp-pane-env" class="cp-pane hidden">
+        <div class="toolbar" style="margin-bottom:10px">
+          <span class="small muted">Stored as 0600 inside site root — HTTP access to .env &amp; dotfiles is automatically blocked (403)</span>
+          <div class="toolbar-actions">
+            <button type="button" id="cp-env-add" class="btn btn-secondary btn-xs">+ Add Variable</button>
+            <button type="button" id="cp-env-save" class="btn btn-primary btn-xs">Save .env</button>
+          </div>
+        </div>
+        <div id="cp-env-list" class="form-stack" style="max-height:320px;overflow:auto"></div>
+      </div>
+
+      <!-- TAB 8: Live Access Logs -->
+      <div id="cp-pane-logs" class="cp-pane hidden">
+        <div class="toolbar" style="margin-bottom:10px;gap:8px;flex-wrap:wrap">
+          <input id="cp-logs-filter" class="input input-sm mono" dir="ltr" placeholder="Filter by IP, path, or status…" style="width:220px" />
+          <div class="toolbar-actions">
+            <button type="button" id="cp-logs-export" class="btn btn-secondary btn-xs">Export CSV</button>
+            <button type="button" id="cp-logs-clear" class="btn btn-danger btn-xs">Clear</button>
+            <button type="button" id="cp-logs-refresh" class="btn btn-primary btn-xs">Refresh</button>
+          </div>
+        </div>
+        <div class="table-wrap" style="max-height:360px;overflow:auto">
+          <table class="data-table">
+            <thead><tr><th>Time</th><th>Client IP</th><th>Method</th><th>Path</th><th>Status</th><th>Bytes</th><th>ms</th></tr></thead>
+            <tbody id="cp-logs-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Multi-Hop VPN Chain -> Tor Builder Modal -->
+  <div id="chain-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card" style="max-width:640px">
+      <div class="modal-head">
+        <h3 id="ch-modal-title">🔗 سازنده زنجیره اتصال (Multi-Hop VPN → Tor)</h3>
+        <button type="button" class="icon-btn" data-close-modal="chain-modal" aria-label="Close">×</button>
+      </div>
+      <form id="chain-form" class="form-stack">
+        <input id="ch-edit-id" type="hidden" value="" />
+        <div class="field">
+          <label>نام زنجیره</label>
+          <input id="ch-name" type="text" required placeholder="مثلاً: eu-triple-tor یا double-vpn" maxlength="48" />
+        </div>
+        <div class="field">
+          <label>افزودن پرش (Hop) به ترتیب مسیر (۲ تا ۵ سرور VPN)</label>
+          <div style="display:flex;gap:8px">
+            <select id="ch-hop-select" class="input" dir="ltr" style="flex:1"></select>
+            <button type="button" id="ch-hop-add" class="btn btn-secondary btn-sm">+ افزودن Hop</button>
+          </div>
+        </div>
+        <div id="ch-hops-list" class="chain-hops-list"></div>
+        <label class="switch-row" style="padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2)">
+          <span>🧅 پایان با شبکه Tor (IP نهایی کاربر و سرور = Exit Node تور)</span>
+          <input type="checkbox" id="ch-end-tor" checked />
+          <span class="switch-track"></span>
+        </label>
+        <label class="switch-row" style="padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2)">
+          <span>🛡 جایگزینی خودکار Hop خراب با کمترین پینگ فعال (Auto-Failover)</span>
+          <input type="checkbox" id="ch-auto-failover" checked />
+          <span class="switch-track"></span>
+        </label>
+        <div id="ch-tor-exit-wrap" class="field">
+          <label>کشور خروجی Tor (اختیاری — برای کنترل دقیق IP نهایی)</label>
+          <select id="ch-tor-exit" class="input" dir="ltr">
+            <option value="">Auto (Best Global Tor Exit)</option>
+            <option value="{ch}">🇨🇭 Switzerland ({ch}) — Privacy Haven</option>
+            <option value="{is}">🇮🇸 Iceland ({is}) — Privacy Haven</option>
+            <option value="{nl}">🇳🇱 Netherlands ({nl}) — Fast EU</option>
+            <option value="{se}">🇸🇪 Sweden ({se}) — Fast Nordic</option>
+            <option value="{de}">🇩🇪 Germany ({de}) — High Capacity</option>
+            <option value="{ro}">🇷🇴 Romania ({ro}) — Privacy Friendly</option>
+            <option value="{ch},{is},{nl}">🌐 Privacy Trio ({ch},{is},{nl})</option>
+          </select>
+        </div>
+        <div class="chain-preview-box">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+            <span class="small muted">پیش‌نمایش مسیر ترافیک:</span>
+            <span id="ch-opsec-badge" class="pill pill-muted mono">OPSEC: —</span>
+          </div>
+          <div id="ch-preview" class="chain-preview-flow" dir="ltr"></div>
+          <div id="ch-opsec-hint" class="small muted" style="margin-top:6px"></div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" data-close-modal="chain-modal" data-i18n="cancel">انصراف</button>
+          <button type="submit" id="ch-submit-btn" class="btn btn-primary">اعتبارسنجی و ذخیره زنجیره</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Compose Multi-Hop / URLTest Profile Modal -->
+  <div id="compose-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Smart Multi-Proxy Builder</h3>
+        <button type="button" class="icon-btn" data-close-modal="compose-modal" aria-label="Close">×</button>
+      </div>
+      <form id="compose-form" class="form-stack">
+        <div class="field">
+          <label>New Profile Name</label>
+          <input id="cmp-name" type="text" required dir="ltr" placeholder="auto-fast or double-vpn" />
+        </div>
+        <div class="field">
+          <label>Mode</label>
+          <select id="cmp-mode" class="input" dir="ltr">
+            <option value="urltest">Load Balance / Auto-Failover (URLTest)</option>
+            <option value="chain">Multi-Hop Chain / Double VPN (2 hops: Entry → Exit)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Select Profiles (2+ for URLTest, exactly 2 for Chain)</label>
+          <div id="cmp-profiles" class="check-list" style="max-height:200px;overflow:auto"></div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" data-close-modal="compose-modal" data-i18n="cancel">انصراف</button>
+          <button type="submit" class="btn btn-primary">Validate &amp; Build</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Client Export & QR Modal -->
+  <div id="export-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card" style="max-width:560px">
+      <div class="modal-head">
+        <h3 id="exp-title">Client Config &amp; QR</h3>
+        <button type="button" class="icon-btn" data-close-modal="export-modal" aria-label="Close">×</button>
+      </div>
+      <div class="form-stack">
+        <div id="exp-qr" style="background:#fff;padding:12px;border-radius:8px;width:fit-content;margin:0 auto" class="hidden"></div>
+        <textarea id="exp-conf" rows="11" readonly class="input mono" dir="ltr" style="font-size:12px"></textarea>
+        <div class="modal-actions">
+          <button type="button" id="exp-download" class="btn btn-primary btn-sm">Download Config</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-close-modal="export-modal">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
