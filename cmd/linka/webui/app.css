@@ -705,7 +705,7 @@ html[dir="rtl"] body {
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.55);
-  z-index: 25;
+  z-index: 40;
 }
 
 /* Network Topology Graph */
@@ -946,13 +946,15 @@ html[dir="rtl"] body {
     inset-block: 0;
     inset-inline-start: 0;
     height: 100dvh;
-    width: min(268px, 84vw);
+    width: min(272px, 84vw);
+    z-index: 45;
     transform: translateX(-110%);
     transition: transform 200ms ease;
     box-shadow: var(--shadow);
   }
   html[dir="rtl"] .sidebar { transform: translateX(110%); }
-  .sidebar.open { transform: translateX(0); }
+  .sidebar.open,
+  html[dir="rtl"] .sidebar.open { transform: translateX(0); }
   .grid-2 { grid-template-columns: 1fr; }
   .content { padding: 14px; }
   .topbar {
@@ -984,6 +986,7 @@ html[dir="rtl"] body {
   #top-status-pill { display: none; }
   .btn-sm { padding: 6px 9px; font-size: 11.5px; }
   .exit-mode-grid { grid-template-columns: 1fr; }
+  .exit-switcher-panel .panel-head .row-actions { width: 100%; }
   .exit-live-bar { flex-direction: column; align-items: flex-start; }
   .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .toolbar { gap: 8px; }
