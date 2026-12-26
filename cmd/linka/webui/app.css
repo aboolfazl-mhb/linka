@@ -1,3 +1,12 @@
+@font-face {
+  font-family: 'Vazirmatn';
+  src: url('/Vazirmatn.woff2') format('woff2-variations'),
+       url('/Vazirmatn.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root,
 [data-theme="dark"] {
   --bg: #09090b;
@@ -58,8 +67,12 @@ body {
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }
-html[dir="rtl"] body {
-  font-family: 'Vazirmatn', 'Inter', system-ui, sans-serif;
+html[dir="rtl"] body,
+html[dir="rtl"] button,
+html[dir="rtl"] input,
+html[dir="rtl"] select,
+html[dir="rtl"] textarea {
+  font-family: 'Vazirmatn', system-ui, -apple-system, sans-serif;
 }
 .mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace; }
 .hidden { display: none !important; }
